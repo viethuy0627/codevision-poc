@@ -1,6 +1,6 @@
 # Triển khai và vận hành
 
-- Website dự kiến/chính thức sau khi workflow thành công: https://viethuy0627.github.io/codevision-poc/
+- Website đã triển khai và xác minh: https://viethuy0627.github.io/codevision-poc/
 - Repository riêng public: https://github.com/viethuy0627/codevision-poc
 - Workflow: `.github/workflows/pages.yml`.
 - Nguồn triển khai: GitHub Actions → artifact `dist` → GitHub Pages, HTTPS, không phụ thuộc máy cá nhân.

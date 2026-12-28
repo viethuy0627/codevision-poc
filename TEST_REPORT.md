@@ -2,6 +2,23 @@
 
 Ngày thực hiện: 2026-12-28. Mọi kết quả dưới đây chỉ được cập nhật sau khi lệnh chạy thật.
 
+## Kết quả bàn giao đã xác minh
+
+Website: **https://viethuy0627.github.io/codevision-poc/** — HTTPS, HTTP 200.
+
+| Phạm vi                            | Kết quả thực tế                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------- |
+| Lint, TypeScript, production build | Pass local và GitHub-hosted Ubuntu runner                                               |
+| Unit/integration                   | **51/51 pass** local và CI                                                              |
+| Đối chiếu compiler                 | **10/10 bài mẫu** stdout khớp g++ `-std=c++17 -Wall -Wextra`                            |
+| Chromium production preview        | **10/10 pass**, 5 desktop + 5 mobile; local và CI                                       |
+| Chromium website công khai         | **10/10 pass** sau khi dừng server localhost; 22,2 giây                                 |
+| Offline                            | Desktop/mobile: cache → ngắt mạng → reload → chạy C++ và nhận output đúng               |
+| Dependency audit                   | **0 vulnerabilities** local và CI                                                       |
+| Browser và riêng tư                | Không pageerror trong ca thực thi chính; ca sửa/chạy code không có request ngoài origin |
+
+Bằng chứng CI/deployment đầu tiên: https://github.com/viethuy0627/codevision-poc/actions/runs/52262644039 (success, 1 phút 15 giây). Các commit tiếp theo: https://github.com/viethuy0627/codevision-poc/actions. Pipeline có thêm browser smoke test URL công khai sau mỗi deploy.
+
 ## Engine và compiler
 
 Lần chạy đầu: **49/49 test pass**, Vitest 5.1.2, gồm unit/integration, thay đổi dữ liệu Bubble Sort, control flow, short circuit, phạm vi biến, input/output, string/scalar, tham trị, đệ quy, snapshot độc lập, parser và các guard/error.
@@ -10,7 +27,7 @@ Lần chạy đầu: **49/49 test pass**, Vitest 5.1.2, gồm unit/integration, 
 
 ## Browser
 
-Lần đầu: 4/6 pass. Phát hiện draft lưu có độ trễ gây mất stdin khi reload ngay; đã sửa sang lưu tức thời. Một lần điều hướng dev server đầu tiên timeout khi khởi động; đang kiểm tra lại bằng production build. Không đánh dấu các ca thất bại này thành thành công.
+Lần đầu: 4/6 pass. Phát hiện draft lưu có độ trễ gây mất stdin khi reload ngay; đã sửa sang lưu tức thời và regression test pass. Một lần cold navigation dev server timeout không tái hiện trên production preview hoặc website đã deploy. Các ca cuối đã được chạy lại thực tế, không bỏ qua lỗi để đánh dấu thành công.
 
 Các ca: timeline/tiến-lùi/play/pause/tốc độ/output/input/reload; snippet CRUD/theme/hướng dẫn; sửa code/lỗi vượt chỉ số/reset/private requests. Chạy trên Chromium desktop và mobile giả lập iPhone 13; không tương đương kiểm thử Safari/iOS vật lý.
 
@@ -26,4 +43,4 @@ Lint và type-check/build đã chạy thành công trước khi bổ sung offlin
 - Lint, type-check và build production thành công; audit **0 vulnerabilities**.
 - Đã xem screenshot desktop/mobile và xác nhận trang không tràn ngang. Chưa kiểm thử trình duyệt Safari/Firefox hoặc thiết bị vật lý.
 
-Kết quả workflow và smoke test website công khai sẽ được cập nhật sau triển khai; không coi phần trước triển khai là bằng chứng URL đã hoạt động.
+Các giới hạn: mobile là Chromium giả lập, chưa phải Safari/iOS vật lý; chưa kiểm thử Firefox/WebKit, fuzzing diện rộng, pentest độc lập hoặc tương đương toàn bộ chuẩn C++. Kiểm tra semantic chủ yếu ở runtime. Kết quả không suy rộng sang cú pháp chưa hỗ trợ.
