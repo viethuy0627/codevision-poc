@@ -24,11 +24,15 @@ for (const [location, pkg] of Object.entries(lock.packages)) {
     .filter((n) => /^(license|licence|copying|notice)(\.|$)/i.test(n))) {
     const p = path.join(location, file);
     if (fs.statSync(p).isFile())
-      notices += `\n${file}\n${fs.readFileSync(p, "utf8")}\n`;
+      notices += `\n${file}\n${fs
+        .readFileSync(p, "utf8")
+        .replace(/\r\n/g, "\n")
+        .replace(/[ \t]+$/gm, "")
+        .trimEnd()}\n`;
   }
 }
 fs.mkdirSync("public", { recursive: true });
-fs.writeFileSync("public/licenses.txt", notices);
+fs.writeFileSync("public/licenses.txt", notices.trimEnd() + "\n");
 fs.writeFileSync(
   "THIRD_PARTY_LICENSES.md",
   report.join("\n") +
