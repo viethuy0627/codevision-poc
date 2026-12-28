@@ -63,10 +63,29 @@ try {
       "Giải thích bằng tiếng Việt: int x=5; x+=3; cout<<x; in ra số nào và vì sao? Trả lời một câu.",
     );
   await page.getByRole("button", { name: "Hỏi AI", exact: true }).click();
+  await page.waitForFunction(
+    () => {
+      const replies = document.querySelectorAll(
+        ".ai-message.assistant .ai-message-body",
+      );
+      return replies.length === 1 && !!replies[0].textContent?.trim();
+    },
+    {},
+    { timeout: 180000 },
+  );
   await page
     .getByRole("button", { name: "Hỏi AI", exact: true })
     .waitFor({ state: "visible", timeout: 180000 });
   const answer = await page.locator(".ai-message.assistant").last().innerText();
+  console.log(
+    "FIRST_ANSWER",
+    answer,
+    "ERROR",
+    await page
+      .locator(".ai-error")
+      .textContent()
+      .catch(() => null),
+  );
   if (!answer.includes("8"))
     throw new Error("Expected explanation of output 8");
   const editor = page.getByRole("textbox", {
@@ -86,6 +105,16 @@ try {
       "Biến birds trong code của mình được khởi tạo bằng số nào? Chỉ trả lời một câu bằng tiếng Việt.",
     );
   await page.getByRole("button", { name: "Hỏi AI", exact: true }).click();
+  await page.waitForFunction(
+    () => {
+      const replies = document.querySelectorAll(
+        ".ai-message.assistant .ai-message-body",
+      );
+      return replies.length === 2 && !!replies[1].textContent?.trim();
+    },
+    {},
+    { timeout: 180000 },
+  );
   await page
     .getByRole("button", { name: "Hỏi AI", exact: true })
     .waitFor({ state: "visible", timeout: 180000 });
