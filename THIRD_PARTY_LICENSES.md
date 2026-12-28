@@ -60,6 +60,10 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | @lezer/highlight | 1.2.5 | MIT |
 | @lezer/lr | 1.4.14 | MIT |
 | @marijn/find-cluster-break | 1.0.4 | MIT |
+| @mlc-ai/web-llm | 0.2.89 | Apache-2.0 |
+| @mlc-ai/web-runtime | 0.28.0-dev2 | Apache-2.0 |
+| @mlc-ai/web-tokenizers | 0.1.6 | Apache-2.0 |
+| @mlc-ai/web-xgrammar | 0.1.27 | Apache-2.0 |
 | @playwright/test | 1.66.1 | Apache-2.0 |
 | @rolldown/pluginutils | 1.0.0-rc.3 | MIT |
 | @rollup/rollup-win32-x64-gnu | 4.71.1 | MIT |
@@ -69,8 +73,12 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | @types/babel__template | 7.4.4 | MIT |
 | @types/babel__traverse | 7.28.0 | MIT |
 | @types/chai | 5.2.3 | MIT |
+| @types/chrome | 0.0.266 | MIT |
 | @types/deep-eql | 4.0.2 | MIT |
 | @types/estree | 1.0.11 | MIT |
+| @types/filesystem | 0.0.36 | MIT |
+| @types/filewriter | 0.0.33 | MIT |
+| @types/har-format | 1.2.16 | MIT |
 | @types/json-schema | 7.0.15 | MIT |
 | @types/node | 24.19.5 | MIT |
 | @types/react | 19.3.4 | MIT |
@@ -94,6 +102,7 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | @vitejs/plugin-react | 5.2.0 | MIT |
 | @vitest/mocker | 5.1.2 | MIT |
 | @vitest/spy | 5.1.2 | MIT |
+| @webgpu/types | 0.1.74 | BSD-3-Clause |
 | acorn | 8.19.2 | MIT |
 | acorn-jsx | 5.3.2 | MIT |
 | ajv | 6.15.1 | MIT |
@@ -162,6 +171,7 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | levn | 0.4.1 | MIT |
 | locate-path | 6.0.0 | MIT |
 | lodash.merge | 4.6.2 | MIT |
+| loglevel | 1.9.2 | MIT |
 | lru-cache | 5.1.1 | ISC |
 | lucide-react | 0.468.0 | ISC |
 | magic-string | 1.5.3 | MIT |
@@ -203,6 +213,7 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | tinyexec | 1.6.0 | MIT |
 | tinyglobby | 0.2.17 | MIT |
 | ts-api-utils | 2.5.0 | MIT |
+| tslib | 2.9.1 | 0BSD |
 | type-check | 0.4.0 | MIT |
 | typescript | 5.9.3 | Apache-2.0 |
 | typescript-eslint | 8.77.0 | MIT |
@@ -217,5 +228,14 @@ Generated from installed lockfile packages. Direct runtime packages and developm
 | word-wrap | 1.2.5 | MIT |
 | yallist | 3.1.1 | ISC |
 | yocto-queue | 0.1.0 | MIT |
+
+## Optional local AI model
+
+Qwen2.5-Coder 1.5B Instruct and MLC quantized weights: Apache-2.0. Runtime WebLLM and prebuilt MLC model libraries: Apache-2.0. Exact model/library revisions are pinned in src/ai/model.ts. Model license is distributed in public/ai-model-LICENSE.txt and public/licenses.txt.
+
+- Original model: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct
+- Quantized weights: https://huggingface.co/mlc-ai/Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC
+- Runtime: https://github.com/mlc-ai/web-llm
+- Libraries: https://github.com/mlc-ai/binary-mlc-llm-libs
 
 Reviewed 2026-12-28. React, Vite and CodeMirror use MIT; Lucide uses ISC. No paid service SDK is included. GitHub Pages/Actions are services subject to GitHub terms; see DEPLOYMENT.md.

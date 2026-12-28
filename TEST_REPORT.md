@@ -2,6 +2,15 @@
 
 Ngày thực hiện: 2026-12-28. Mọi kết quả dưới đây chỉ được cập nhật sau khi lệnh chạy thật.
 
+## Cập nhật Hỏi AI cục bộ
+
+- **90/90** unit/integration pass local, gồm 7 ca mới cho AI context, cắt code dài, lịch sử/câu hỏi, ghim revision và network GET/HEAD tới model đã chọn.
+- **18/18** E2E pass local trên production preview, 9 desktop + 9 mobile; 4 ca mới xác nhận mở AI không tải weights/gửi code, và thiếu WebGPU vẫn chạy C++ bình thường.
+- **GPU thật, Chromium đầy đủ + NVIDIA:** mô hình Qwen2.5-Coder 1.5B đã tải/nạp và sinh câu trả lời tiếng Việt thật. Hỏi `x=5; x+=3` nhận giải thích kết quả **8**. Đổi code hiện tại thành `int birds=37`, bật đính kèm rồi ngắt mạng, hỏi giá trị khởi tạo nhận **37**. Thao tác Dừng trả lời đã ngắt generation thành công.
+- Test GPU đo được **0 external requests trong lúc inference** và **0 non-GET external requests** trong phiên kiểm thử. Các tải tệp model trước khi inference là GET công khai, không chứa prompt/code.
+- Script lặp lại: `npm run test:ai`; output JSON/screenshot trong `test-results` (gitignored). Có thể dùng `AI_BASE_URL` để kiểm tra deployment. Test GPU thật không chạy trên CI runner không GPU; E2E UI/nhánh không hỗ trợ không được tính là test inference.
+- Lint, type-check, production build pass; audit **0 vulnerabilities**. Chưa benchmark độ chính xác AI tổng quát, chưa test inference trên mọi GPU/driver/trình duyệt. Model nhỏ vẫn có thể sai; README/AI_LOCAL.md và UI công khai yêu cầu WebGPU, bộ nhớ, download khoảng 869 MB và giới hạn context.
+
 ## Cập nhật editor theo VS Code
 
 - **83/83** unit/integration pass local, gồm 32 ca phân tích tĩnh mới; 10 bài mẫu không có cảnh báo giả. Kiểm tra scope, vị trí token/dòng, tên biến/hàm, arity, lvalue, kiểu dữ liệu cơ bản, lỗi cú pháp, dấu chấm phẩy, syntax ngoài MVP và giới hạn diagnostics.

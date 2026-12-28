@@ -16,6 +16,14 @@ Code được lưu tự động trên trình duyệt; mục Lưu hỗ trợ nhi�
 
 Editor dùng bảng màu gần VS Code Dark+, font Consolas 16px trên desktop, 14px trên mobile. **Tab** chèn dấu cách tới cột chia hết cho 4; **Shift+Tab** lùi lề; chọn nhiều dòng rồi Tab để thụt cả khối. Enter tự giữ lề. **Esc rồi Tab** chuyển focus ra ngoài editor. **F8** tới lỗi tiếp theo, **Ctrl+Shift+M** mở danh sách lỗi. Gạch đỏ/tooltip và dòng trạng thái tự cập nhật sau khoảng 220ms ngừng gõ; không cần chạy chương trình.
 
+## Hỏi AI miễn phí về code
+
+Nhấn **Hỏi AI → Tải AI miễn phí**, rồi đặt câu hỏi bằng tiếng Việt. AI có thể đọc code đang sửa, lỗi và snapshot đang xem khi bật ô đính kèm. Có trả lời từng phần, Dừng trả lời, Giải phóng GPU và Xóa mô hình. Đóng khung AI sẽ kết thúc worker và giải phóng bộ nhớ; hội thoại không lưu lên cloud.
+
+Dùng **Qwen2.5-Coder 1.5B + WebLLM/WebGPU** ngay trên thiết bị. Không backend inference, API key, quota API, đăng nhập hay gói dùng thử. Lần đầu tải khoảng **869 MB weights** và một ít tài nguyên runtime từ Hugging Face/MLC; cần mạng, chỗ trống và khoảng 2 GB bộ nhớ GPU khả dụng. Máy/trình duyệt không có WebGPU vẫn dùng đầy đủ phần C++ cơ bản. Khi AI đã nạp, có thể tiếp tục hỏi lúc mất mạng. Khởi động lại offline phụ thuộc việc trình duyệt còn giữ đủ cache.
+
+Mô hình nhỏ có thể sai hoặc chậm, không tương đương các mô hình cloud lớn. Code dài được rút gọn quanh dòng đang xem và ghi rõ trong ngữ cảnh. AI chỉ đề xuất/giải thích; không tự sửa hoặc thực thi code, không thay đổi kết quả trace của interpreter. Model/runtime có giấy phép Apache-2.0 và revision ghim cố định. Chi tiết: [AI_LOCAL.md](AI_LOCAL.md).
+
 ## Phát triển
 
 Node.js 24, npm, g++ (tùy chọn để đối chiếu compiler).

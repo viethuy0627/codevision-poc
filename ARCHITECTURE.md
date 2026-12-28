@@ -26,6 +26,8 @@ Guard: 30k ký tự code; parser depth 100; 2.500 trace events; 50k operations; 
 
 Không gửi source/input lên server. localStorage giữ draft, snippet, theme; không lưu trace. Không analytics/cookie đăng nhập/database. Service worker production cache tài nguyên ứng dụng (không cache code người dùng), theo content hash; cache cũ được dọn khi phiên bản mới activate. Module Worker cùng origin; tất cả tài nguyên cần chạy có trong build.
 
+AI tùy chọn dùng `src/ai/Assistant.tsx` (lazy UI), `ai.worker.ts` (WebLLM local GPU), context/model/network modules. Không tải model khi chỉ mở website/drawer. Network cho AI chỉ GET/HEAD tệp công khai đã ghim; code và prompt không ra máy chủ. CSP cho phép WASM và kết nối tới kho model/CDN cần thiết. Worker model ~6 MB được loại khỏi shell precache và chỉ tải khi người dùng chọn. Model weights không nằm trong build. Xem AI_LOCAL.md.
+
 ## Mở rộng
 
 Thêm adapter thực thi thật trả RunResult theo schema hiện tại, cùng kiểm thử đối chiếu. Runtime lớn nên lazy-load. Chỉ thêm lựa chọn ngôn ngữ khi adapter hoạt động. Tiếp theo nên tách explanation/semantic analysis thành module riêng và bổ sung property-based differential tests.

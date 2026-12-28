@@ -4,6 +4,7 @@
 - Repository riêng public: https://github.com/viethuy0627/codevision-poc
 - Workflow: `.github/workflows/pages.yml`.
 - Nguồn triển khai: GitHub Actions → artifact `dist` → GitHub Pages, HTTPS, không phụ thuộc máy cá nhân.
+- AI tùy chọn chạy bằng GPU của người đang truy cập, không phải backend trên máy chủ hoặc máy tác giả. Không phí inference/API; weights tải trực tiếp từ kho công khai và cache trình duyệt. Xem AI_LOCAL.md về điều kiện thiết bị, tải lần đầu và giấy phép.
 - Vite dùng base `./`; module/worker và service worker resolve cùng thư mục dự án, phù hợp `/codevision-poc/`.
 
 ## Chi phí và hạn mức đã kiểm tra 2026-12-28

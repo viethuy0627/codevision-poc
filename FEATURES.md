@@ -15,7 +15,8 @@
 - 10 bài mẫu có mô tả, chủ đề, độ khó, input/output và kiến thức; tìm kiếm thư viện.
 - Draft tự lưu, nhiều snippet, đổi tên/xóa, import/export .cpp, sao chép code, theme nhớ qua reload.
 - Thống kê số sự kiện điều kiện, swap và ghi mảng. Complexity note chỉ cho bài mẫu đã biết.
-- Offline sau khi service worker production đã cache đầy đủ. Không API AI, tài khoản, backend hoặc database.
+- Offline sau khi service worker production đã cache đầy đủ. Không API AI bên ngoài, tài khoản, backend hoặc database.
+- Hỏi AI 0 đồng phí inference bằng WebLLM + Qwen2.5-Coder 1.5B trên WebGPU: câu hỏi tiếng Việt, đính kèm code/lỗi/snapshot tùy chọn, stream, dừng, xóa model cache. Chỉ tải khi chọn; không API key hoặc gửi code lên máy chủ. Cần thiết bị hỗ trợ và tải khoảng 869 MB lần đầu; không bảo đảm chất lượng như model cloud lớn.
 
 ## Chưa triển khai
 

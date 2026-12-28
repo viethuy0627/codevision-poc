@@ -1,4 +1,58 @@
 import { test, expect } from "@playwright/test";
+test("khung AI miễn phí mở mà chưa tải mô hình hay gửi code", async ({
+  page,
+}) => {
+  const remote: string[] = [];
+  const origin = new URL(
+    process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:5173",
+  ).origin;
+  page.on("request", (r) => {
+    if (new URL(r.url()).origin !== origin) remote.push(r.url());
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: /Hỏi AI/ }).click();
+  const panel = page.getByRole("complementary", { name: "Trợ lý AI về code" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("Không API key");
+  await expect(panel).toContainText("Code không gửi ra ngoài");
+  await panel
+    .getByRole("button", { name: "Code của mình đang sai ở đâu?" })
+    .click();
+  await expect(
+    panel.getByRole("textbox", { name: "Câu hỏi cho AI" }),
+  ).toHaveValue("Code của mình đang sai ở đâu?");
+  await expect(
+    panel.getByRole("button", { name: "Hỏi AI", exact: true }),
+  ).toBeDisabled();
+  expect(remote).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await panel.getByRole("button", { name: "Đóng trợ lý AI" }).click();
+  await expect(panel).not.toBeVisible();
+});
+test("AI không có WebGPU báo rõ và không cản trở C++", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "gpu", {
+      get: () => undefined,
+      configurable: true,
+    }),
+  );
+  await page.goto("./");
+  await page.getByRole("button", { name: /Hỏi AI/ }).click();
+  const panel = page.getByRole("complementary", { name: "Trợ lý AI về code" });
+  await expect(panel).toContainText("chưa hỗ trợ AI cục bộ");
+  await expect(
+    panel.getByRole("button", { name: "Tải AI miễn phí" }),
+  ).toHaveCount(0);
+  await panel.getByRole("button", { name: "Đóng trợ lý AI" }).click();
+  await page
+    .getByRole("button", { name: "Đến bước cuối", exact: true })
+    .click();
+  await expect(page.getByTestId("output")).toHaveText("1 2 3 5 8 ");
+});
 test("Tab/Shift+Tab, thụt lề khi Enter và màu editor theo VS Code", async ({
   page,
 }, testInfo) => {

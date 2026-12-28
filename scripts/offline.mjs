@@ -24,14 +24,19 @@ fs.writeFileSync(
   "dist/sw.js",
   `const PREFIX='codevision:'+self.registration.scope+':';
 const CACHE=PREFIX+'${version}';
-const FILES=${JSON.stringify(files.map((f) => "./" + f))};
+const FILES=${JSON.stringify(files.filter((f) => !path.basename(f).startsWith("ai.worker-")).map((f) => "./" + f))};
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
   if(event.request.mode==='navigate'){event.respondWith(fetch(event.request).catch(()=>caches.match(new URL('./index.html',self.location).href)));return}
   // Static same-origin assets have identical bodies regardless of Origin request headers.
-  event.respondWith(caches.open(CACHE).then(cache=>cache.match(event.request,{ignoreVary:true})).then(cached=>cached||fetch(event.request)));
+  event.respondWith(caches.open(CACHE).then(async cache=>{
+    const cached=await cache.match(event.request,{ignoreVary:true});if(cached)return cached;
+    const response=await fetch(event.request);
+    if(response.ok&&new URL(event.request.url).pathname.includes('/assets/'))await cache.put(event.request,response.clone());
+    return response;
+  }));
 });
 `,
 );

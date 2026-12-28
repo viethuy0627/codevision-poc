@@ -3,6 +3,8 @@ import {
   useEffect,
   useRef,
   useState,
+  lazy,
+  Suspense,
   type CSSProperties,
 } from "react";
 import {
@@ -41,11 +43,13 @@ import {
   Upload,
   X,
   Zap,
+  Sparkles,
 } from "lucide-react";
 import { CodeEditor } from "./Editor";
 import { examples } from "./examples";
 import type { RunResult, TraceStep, Variable } from "./engine/types";
 import type { SourceDiagnostic } from "./engine/diagnostics";
+const Assistant = lazy(() => import("./ai/Assistant"));
 type Saved = {
   id: string;
   name: string;
@@ -82,6 +86,7 @@ const stored = read<{ code: string; input: string; example: string } | null>(
 );
 const initial = examples.find((e) => e.id === stored?.example) ?? examples[0];
 export default function App() {
+  const [aiOpen, setAiOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState<SourceDiagnostic[]>([]),
     [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [code, setCode] = useState(stored?.code ?? initial.code),
@@ -303,7 +308,7 @@ export default function App() {
       .filter((a) => a.mode === "write").length,
   };
   return (
-    <div className="app">
+    <div className={`app ${aiOpen ? "ai-open" : ""}`}>
       <header className="topbar">
         <a className="brand" href="./">
           <span className="brand-icon">
@@ -319,6 +324,13 @@ export default function App() {
           <span className="badge">BETA</span>
         </div>
         <div className="top-actions">
+          <button
+            className="ask-ai-button"
+            onClick={() => setAiOpen((value) => !value)}
+            aria-expanded={aiOpen}
+          >
+            <Sparkles size={16} /> Hỏi AI <span className="badge">0đ</span>
+          </button>
           <span className="private-label">
             <span className="dot green" /> Chạy riêng trên trình duyệt
           </span>
@@ -1350,6 +1362,36 @@ export default function App() {
             )}
           </section>
         </div>
+      )}
+      {aiOpen && (
+        <Suspense
+          fallback={
+            <aside className="ai-drawer" aria-label="Đang mở trợ lý AI">
+              <div className="ai-header">
+                Đang mở trợ lý AI…
+                <button
+                  className="icon-button"
+                  aria-label="Đóng trợ lý AI"
+                  onClick={() => setAiOpen(false)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </aside>
+          }
+        >
+          <Assistant
+            context={{
+              code,
+              input,
+              line: index === 0 ? cursor.line : (step?.line ?? cursor.line),
+              step,
+              error: result?.error,
+              diagnostics,
+            }}
+            onClose={() => setAiOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
