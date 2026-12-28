@@ -1,0 +1,44 @@
+# CodeVision
+
+**Write code. See how it works.** Trực quan hóa quá trình thực thi C++ bằng tiếng Việt, chạy trong trình duyệt.
+
+- Website: https://viethuy0627.github.io/codevision-poc/
+- Source: https://github.com/viethuy0627/codevision-poc
+- CI/CD: https://github.com/viethuy0627/codevision-poc/actions
+
+MVP dùng interpreter AST cho tập con C++, không phải compiler C++ hoàn chỉnh. Không cần tài khoản, API key, máy chủ thực thi hay database. Chỉ C++ được hỗ trợ. Các mô phỏng thay đổi theo code và dữ liệu thật, không có trace mẫu hard-code.
+
+## Sử dụng
+
+Chọn một trong 10 bài mẫu, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, mảng, console, lịch sử và stack đồng bộ theo snapshot.
+
+Code được lưu tự động trên trình duyệt; mục Lưu hỗ trợ nhiều đoạn code, đổi tên và xóa. Import/export .cpp để chuyển thiết bị. Không xóa dữ liệu trình duyệt nếu chưa xuất bản sao. Offline hoạt động sau khi service worker cache đầy đủ tài nguyên bản production; lần tải đầu cần mạng.
+
+## Phát triển
+
+Node.js 24, npm, g++ (tùy chọn để đối chiếu compiler).
+
+```sh
+npm ci
+npm run dev
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+Không cần biến môi trường hay secret cho ứng dụng. CI dùng quyền Pages/OIDC do GitHub cung cấp, không nhúng credential vào build.
+
+## Tài liệu
+
+- [Kiến trúc](ARCHITECTURE.md)
+- [Tính năng](FEATURES.md)
+- [Cú pháp và khác biệt](SUPPORTED_SYNTAX.md)
+- [Kiểm thử thực tế](TEST_REPORT.md)
+- [Triển khai, chi phí và rollback](DEPLOYMENT.md)
+- [Lộ trình](ROADMAP.md)
+- [Giấy phép dependency](THIRD_PARTY_LICENSES.md)
+
+Source dự án phát hành theo MIT. Không bảo đảm tương đương compiler với mọi chương trình C++; tham khảo các giới hạn đã công khai trước khi dùng để học ngữ nghĩa nâng cao.

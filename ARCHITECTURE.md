@@ -1,0 +1,29 @@
+# Kiến trúc
+
+Static React + TypeScript + Vite. CodeMirror 6 cho editor, SVG icon từ Lucide, CSS cho hoạt ảnh, không CDN/font bên ngoài. C++ là adapter duy nhất đang hoạt động.
+
+```text
+Editor + stdin → Worker → Tokenizer → Recursive-descent / Pratt parser → AST
+  → Runtime (scope + call frames + typed cells + guards)
+  → TraceStep[] → Timeline → Visualization + Variables + Memory + Stack + Console
+```
+
+`src/engine/types.ts` định nghĩa LanguageAdapter, AST và schema trace dùng chung. Token có dòng/cột; parser phân tích cú pháp, không dùng regex để giả lập chương trình. Regex chỉ phục vụ phân loại ký tự, directive cho phép và input số. Interpreter duyệt AST, quản lý scope bằng Map, phép chia nguyên, chuyển kiểu, mảng, lời gọi hàm và đệ quy. Kiểm tra khai báo, kiểu và truy cập được thực hiện khi chạy; chưa có pass semantic analysis tĩnh đầy đủ.
+
+Mỗi TraceStep có ID, dòng/cột, loại sự kiện, scope, biến trước/sau, khung hàm, danh sách ô thay đổi, kết quả điều kiện, truy cập mảng, output tích lũy và giải thích tiếng Việt. Snapshot sao chép dữ liệu mảng/biến, không tham chiếu tới cell đang thay đổi. Điều khiển tiến/lùi chọn snapshot, không thực thi đảo ngược. Một bước là sự kiện ngữ nghĩa, không nhất thiết một dòng hay một phép CPU.
+
+Explanation Engine nằm trong runtime: template có giá trị thật tại khai báo, điều kiện, swap, input/output và return. Không suy đoán Big O cho code tùy ý. Các complexity note chỉ thuộc bài mẫu cố định. Các chỉ số điều kiện/ghi/hoán đổi là số sự kiện trong trace, không phải mô hình chi phí CPU.
+
+Mô hình bộ nhớ dùng ID ô và địa chỉ minh họa; không mô phỏng ABI, kích thước byte, allocator hay địa chỉ vật lý. Biến biến mất khi scope/hàm kết thúc; xem bước trước return để quan sát trạng thái cuối của local.
+
+## Ranh giới an toàn
+
+Worker bảo vệ khả năng phản hồi của UI; không coi Worker là sandbox đủ mạnh để chạy JavaScript bất kỳ. Bảo vệ chính là interpreter khép kín: không eval/Function, không chuyển tên hàm thành host function, không expose DOM/fetch/storage/process. Chương trình chỉ truy cập typed cells nội bộ. CSP hạn chế script/worker/connection cùng origin. Người dùng cùng origin vẫn có quyền kiểm soát ứng dụng trong trình duyệt của chính họ; đây không phải môi trường chống người dùng kiểm soát DevTools.
+
+Guard: 30k ký tự code; parser depth 100; 2.500 trace events; 50k operations; 2,5 giây runtime kiểm tra tại mỗi operation; watchdog main thread hủy Worker sau 6 giây; 40 frames; 256 phần tử/mảng; 2.000 cell dữ liệu; 12 MB ước lượng JSON UTF-16 trace; output 10k ký tự; chuỗi 2.048 ký tự. Stop terminate worker ngay.
+
+Không gửi source/input lên server. localStorage giữ draft, snippet, theme; không lưu trace. Không analytics/cookie đăng nhập/database. Service worker production cache tài nguyên ứng dụng (không cache code người dùng), theo content hash; cache cũ được dọn khi phiên bản mới activate. Module Worker cùng origin; tất cả tài nguyên cần chạy có trong build.
+
+## Mở rộng
+
+Thêm adapter thực thi thật trả RunResult theo schema hiện tại, cùng kiểm thử đối chiếu. Runtime lớn nên lazy-load. Chỉ thêm lựa chọn ngôn ngữ khi adapter hoạt động. Tiếp theo nên tách explanation/semantic analysis thành module riêng và bổ sung property-based differential tests.

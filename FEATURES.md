@@ -1,0 +1,20 @@
+# Tính năng
+
+## Đã triển khai
+
+- Giao diện tiếng Việt, dark/light, responsive, split editor/visualization có thể kéo thay đổi tỷ lệ trên desktop.
+- CodeMirror: highlight cú pháp, số dòng, thụt lề, đóng ngoặc, tìm kiếm, dòng thực thi và dòng lỗi; Ctrl+Enter chạy.
+- C++ interpreter AST trong Worker, có guard và terminate.
+- Run, Stop, Reset, tiến/lùi, Phát/Tạm dừng, tốc độ, timeline, bộ đếm bước.
+- Cột/ô mảng, index/value, trạng thái truy cập/ghi, scalar cards; thay đổi dựa theo trace thật.
+- Biến, scope, bộ nhớ mô phỏng, khung hàm/tham số/local, lịch sử có thể chọn lại.
+- Giải thích tiếng Việt từ dữ liệu; kết quả đúng/sai của điều kiện; trace loop updates và return.
+- stdin điền trước; stdout tại bước đang chọn; lỗi có dòng/cột và trace từng phần.
+- 10 bài mẫu có mô tả, chủ đề, độ khó, input/output và kiến thức; tìm kiếm thư viện.
+- Draft tự lưu, nhiều snippet, đổi tên/xóa, import/export .cpp, sao chép code, theme nhớ qua reload.
+- Thống kê số sự kiện điều kiện, swap và ghi mảng. Complexity note chỉ cho bài mẫu đã biết.
+- Offline sau khi service worker production đã cache đầy đủ. Không API AI, tài khoản, backend hoặc database.
+
+## Chưa triển khai
+
+Ngôn ngữ khác, đầy đủ C++/STL, cấu trúc dữ liệu nâng cao, Beginner/Advanced/Prediction Mode, Algorithm Comparison, suy luận Big O cho mã tùy ý, animation mũi tên con trỏ/cây/đồ thị, input tương tác lúc đang chạy, đồng bộ cloud, breakpoint và lỗi semantic tĩnh toàn chương trình. Không hiển thị các phần này như tính năng đã có.

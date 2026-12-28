@@ -1,0 +1,395 @@
+import { tokenize, type Token } from "./lexer";
+import {
+  CodeError,
+  type Expr,
+  type Stmt,
+  type Program,
+  type DataType,
+} from "./types";
+const types = new Set([
+  "int",
+  "double",
+  "float",
+  "bool",
+  "char",
+  "string",
+  "void",
+]);
+const reserved = new Set([
+  "if",
+  "else",
+  "for",
+  "while",
+  "return",
+  "break",
+  "continue",
+  "struct",
+  "class",
+  "const",
+  "unsigned",
+  "long",
+  "short",
+  "auto",
+  "new",
+  "delete",
+  "switch",
+  "do",
+  "true",
+  "false",
+  "cin",
+  "cout",
+  "endl",
+  "using",
+  "namespace",
+  ...types,
+]);
+const precedence: Record<string, number> = {
+  "=": 1,
+  "+=": 1,
+  "-=": 1,
+  "*=": 1,
+  "/=": 1,
+  "%=": 1,
+  "||": 2,
+  "&&": 3,
+  "==": 4,
+  "!=": 4,
+  "<": 5,
+  ">": 5,
+  "<=": 5,
+  ">=": 5,
+  "+": 6,
+  "-": 6,
+  "*": 7,
+  "/": 7,
+  "%": 7,
+};
+export class Parser {
+  private tokens: Token[];
+  private i = 0;
+  private depth = 0;
+  constructor(source: string) {
+    this.tokens = tokenize(source);
+  }
+  private peek() {
+    return this.tokens[this.i];
+  }
+  private is(text: string) {
+    return this.peek().text === text;
+  }
+  private take() {
+    return this.tokens[this.i++];
+  }
+  private match(text: string) {
+    if (this.is(text)) {
+      this.take();
+      return true;
+    }
+    return false;
+  }
+  private fail(message: string): never {
+    const p = this.peek();
+    throw new CodeError(message, p.line, p.column);
+  }
+  private expect(text: string) {
+    if (!this.match(text))
+      this.fail(`Cần “${text}”, nhận được “${this.peek().text}”.`);
+  }
+  private identifier() {
+    const t = this.peek();
+    if (t.kind !== "id" || reserved.has(t.text))
+      this.fail(`Tên “${t.text}” không hợp lệ hoặc cú pháp chưa được hỗ trợ.`);
+    this.take();
+    return t.text;
+  }
+  private type(): DataType {
+    if (this.match("std")) this.expect("::");
+    const t = this.take();
+    if (!types.has(t.text))
+      throw new CodeError(
+        `Kiểu “${t.text}” chưa được hỗ trợ.`,
+        t.line,
+        t.column,
+      );
+    return t.text as DataType;
+  }
+  private isType() {
+    return (
+      types.has(this.peek().text) ||
+      (this.is("std") && this.tokens[this.i + 2]?.text === "string")
+    );
+  }
+  parse(): Program {
+    const program: Program = { functions: [], globals: [] };
+    while (this.peek().kind !== "eof") {
+      if (this.match("using")) {
+        this.expect("namespace");
+        this.expect("std");
+        this.expect(";");
+        continue;
+      }
+      const pos = this.peek(),
+        type = this.type(),
+        name = this.identifier();
+      if (this.match("(")) {
+        const params: { name: string; type: DataType }[] = [];
+        if (!this.is(")")) {
+          do {
+            const type = this.type();
+            if (type === "void") this.fail("Tham số void chưa được hỗ trợ.");
+            params.push({ type, name: this.identifier() });
+            if (params.length > 16) this.fail("Tối đa 16 tham số.");
+          } while (this.match(","));
+        }
+        this.expect(")");
+        if (!this.is("{"))
+          this.fail("Hàm cần có phần thân; prototype chưa được hỗ trợ.");
+        if (program.functions.some((f) => f.name === name))
+          this.fail("Không hỗ trợ overload hoặc định nghĩa hàm trùng tên.");
+        program.functions.push({
+          ...pos,
+          name,
+          type,
+          params,
+          body: this.statement(),
+        });
+      } else {
+        program.globals.push(this.declaration(pos, type, name));
+        this.expect(";");
+      }
+    }
+    const main = program.functions.find((f) => f.name === "main");
+    if (!main || main.type !== "int" || main.params.length)
+      this.fail("Chương trình cần hàm int main() không có tham số.");
+    return program;
+  }
+  private declaration(pos: Token, type: DataType, name: string): Stmt {
+    if (type === "void") this.fail("Không thể khai báo biến void.");
+    let size: Expr | undefined,
+      init: Expr | undefined,
+      items: Expr[] | undefined;
+    if (this.match("[")) {
+      if (!this.is("]")) size = this.expression();
+      this.expect("]");
+      if (this.is("[")) this.fail("Mảng nhiều chiều chưa được hỗ trợ.");
+      if (!size && !this.is("="))
+        this.fail("Mảng cần kích thước hoặc danh sách khởi tạo.");
+    }
+    const array = this.tokens[this.i - 1]?.text === "]";
+    if (this.match("=")) {
+      if (this.match("{")) {
+        items = [];
+        if (!this.is("}")) {
+          do {
+            items.push(this.expression());
+          } while (this.match(",") && !this.is("}"));
+        }
+        this.expect("}");
+        if (!array) this.fail("Danh sách khởi tạo chỉ hỗ trợ cho mảng.");
+      } else {
+        init = this.expression();
+        if (array) this.fail("Khởi tạo mảng bằng danh sách { ... }.");
+      }
+    }
+    if (array && !size)
+      size = {
+        kind: "literal",
+        value: items?.length ?? 0,
+        type: "int",
+        line: pos.line,
+        column: pos.column,
+      };
+    return { ...pos, kind: "declare", type, name, size, init, items };
+  }
+  statement(): Stmt {
+    if (++this.depth > 100)
+      this.fail("Cú pháp lồng nhau quá sâu (tối đa 100).");
+    try {
+      return this.statementInner();
+    } finally {
+      this.depth--;
+    }
+  }
+  private statementInner(): Stmt {
+    const pos = this.peek();
+    if (this.match("{")) {
+      const body: Stmt[] = [];
+      while (!this.is("}")) {
+        if (this.peek().kind === "eof") this.fail("Thiếu dấu “}”.");
+        body.push(this.statement());
+      }
+      this.expect("}");
+      return { ...pos, kind: "block", body };
+    }
+    if (this.match(";")) return { ...pos, kind: "empty" };
+    if (this.isType()) {
+      const type = this.type(),
+        name = this.identifier(),
+        s = this.declaration(pos, type, name);
+      this.expect(";");
+      return s;
+    }
+    if (this.match("if")) {
+      this.expect("(");
+      const test = this.expression();
+      this.expect(")");
+      const then = this.statement(),
+        otherwise = this.match("else") ? this.statement() : undefined;
+      return { ...pos, kind: "if", test, then, otherwise };
+    }
+    if (this.match("while")) {
+      this.expect("(");
+      const test = this.expression();
+      this.expect(")");
+      return { ...pos, kind: "while", test, body: this.statement() };
+    }
+    if (this.match("for")) {
+      this.expect("(");
+      let init: Stmt | undefined;
+      if (!this.is(";")) {
+        if (this.isType()) {
+          const p = this.peek(),
+            type = this.type();
+          init = this.declaration(p, type, this.identifier());
+        } else init = { ...this.peek(), kind: "expr", expr: this.expression() };
+      }
+      this.expect(";");
+      const test = this.is(";") ? undefined : this.expression();
+      this.expect(";");
+      const update = this.is(")") ? undefined : this.expression();
+      this.expect(")");
+      return {
+        ...pos,
+        kind: "for",
+        init,
+        test,
+        update,
+        body: this.statement(),
+      };
+    }
+    if (this.match("return")) {
+      const expr = this.is(";") ? undefined : this.expression();
+      this.expect(";");
+      return { ...pos, kind: "return", expr };
+    }
+    for (const kind of ["break", "continue"] as const)
+      if (this.match(kind)) {
+        this.expect(";");
+        return { ...pos, kind };
+      }
+    const qualified = this.is("std") && this.tokens[this.i + 1]?.text === "::";
+    const stream = this.tokens[this.i + (qualified ? 2 : 0)]?.text;
+    if (stream === "cout" || stream === "cin") {
+      if (qualified) {
+        this.take();
+        this.take();
+      }
+      this.take();
+      const values: Expr[] = [];
+      const output = stream === "cout";
+      do {
+        this.expect(output ? "<<" : ">>");
+        values.push(this.expression());
+      } while (this.is(output ? "<<" : ">>"));
+      this.expect(";");
+      return output
+        ? { ...pos, kind: "output", values }
+        : { ...pos, kind: "input", targets: values };
+    }
+    const expr = this.expression();
+    this.expect(";");
+    return { ...pos, kind: "expr", expr };
+  }
+  private expression(min = 1): Expr {
+    if (++this.depth > 100) this.fail("Biểu thức lồng nhau quá sâu.");
+    try {
+      let left = this.prefix();
+      while ((precedence[this.peek().text] ?? 0) >= min) {
+        const token = this.take(),
+          p = precedence[token.text];
+        const right = this.expression(p + (p === 1 ? 0 : 1));
+        left = { ...token, kind: "binary", op: token.text, left, right };
+      }
+      return left;
+    } finally {
+      this.depth--;
+    }
+  }
+  private prefix(): Expr {
+    const pos = this.take();
+    let e: Expr;
+    if (pos.kind === "number") {
+      const value = Number(pos.text);
+      if (
+        !Number.isFinite(value) ||
+        (!pos.text.includes(".") && value > 2147483647)
+      )
+        throw new CodeError(
+          "Số nằm ngoài phạm vi được hỗ trợ.",
+          pos.line,
+          pos.column,
+        );
+      e = {
+        ...pos,
+        kind: "literal",
+        value,
+        type: pos.text.includes(".") ? "double" : "int",
+      };
+    } else if (pos.kind === "string" || pos.kind === "char")
+      e = { ...pos, kind: "literal", value: pos.text, type: pos.kind };
+    else if (pos.text === "true" || pos.text === "false")
+      e = { ...pos, kind: "literal", value: pos.text === "true", type: "bool" };
+    else if (pos.text === "(") {
+      e = this.expression();
+      this.expect(")");
+    } else if (["!", "-", "+", "++", "--"].includes(pos.text)) {
+      if (++this.depth > 100) this.fail("Biểu thức quá sâu.");
+      try {
+        e = { ...pos, kind: "unary", op: pos.text, expr: this.prefix() };
+      } finally {
+        this.depth--;
+      }
+    } else if (
+      pos.kind === "id" &&
+      (!reserved.has(pos.text) || pos.text === "endl")
+    ) {
+      let name = pos.text;
+      if (name === "std") {
+        this.expect("::");
+        name = this.take().text;
+      }
+      e = { ...pos, kind: "name", name };
+    } else
+      throw new CodeError(
+        `Cú pháp “${pos.text}” chưa được hỗ trợ hoặc thiếu biểu thức.`,
+        pos.line,
+        pos.column,
+      );
+    while (true) {
+      if (this.match("[")) {
+        const index = this.expression();
+        this.expect("]");
+        e = { ...pos, kind: "index", target: e, index };
+      } else if (this.match("(")) {
+        if (e.kind !== "name") this.fail("Chỉ hỗ trợ gọi hàm theo tên.");
+        const args: Expr[] = [];
+        if (!this.is(")")) {
+          do {
+            args.push(this.expression());
+          } while (this.match(","));
+        }
+        this.expect(")");
+        e = { ...pos, kind: "call", name: e.name, args };
+      } else if (this.is("++") || this.is("--"))
+        e = {
+          ...pos,
+          kind: "unary",
+          op: this.take().text,
+          expr: e,
+          postfix: true,
+        };
+      else break;
+    }
+    return e;
+  }
+}
