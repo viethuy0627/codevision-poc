@@ -1,28 +1,39 @@
 .cv-token-keyword {
-  color: #c6a1ed;
+  color: #569cd6;
+}
+.cv-token-control {
+  color: #c586c0;
+}
+.cv-token-variable {
+  color: #9cdcfe;
+}
+.cv-token-bracket {
+  color: #ffd700;
+}
+.cv-token-square {
+  color: #da70d6;
 }
 .previous-value {
   opacity: 0.55;
   font-size: 9px;
 }
 .cv-token-type {
-  color: #8dbfdc;
+  color: #4ec9b0;
 }
 .cv-token-string {
-  color: #b5c992;
+  color: #ce9178;
 }
 .cv-token-number {
-  color: #e3b88d;
+  color: #b5cea8;
 }
 .cv-token-comment {
-  color: #75839b;
-  font-style: italic;
+  color: #6a9955;
 }
 .cv-token-function {
-  color: #9bbfee;
+  color: #dcdcaa;
 }
 .cv-token-meta {
-  color: #8b9aaf;
+  color: #c586c0;
 }
 [data-theme="light"] .cv-token-keyword {
   color: #794aa8;
@@ -46,20 +57,22 @@
   color: #61728a;
 }
 :root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #d8dbe7;
-  background: #10131b;
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #cccccc;
+  background: #181818;
   font-synthesis: none;
   font-size: 13px;
-  --bg: #10131b;
-  --panel: #151923;
-  --raised: #1b202d;
-  --border: #292e3e;
-  --text: #d8dbe7;
-  --muted: #7e879c;
-  --accent: #a18bfa;
-  --purple: #8b73f4;
-  --code: #12161f;
+  --bg: #181818;
+  --panel: #1f1f1f;
+  --raised: #252526;
+  --border: #343434;
+  --text: #cccccc;
+  --muted: #999999;
+  --accent: #75beff;
+  --purple: #007acc;
+  --code: #1f1f1f;
+  --editor-line: #262626;
+  --editor-selection: #264f78;
   color-scheme: dark;
 }
 * {
@@ -587,6 +600,85 @@ main {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+}
+.editor-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.editor-diagnostics {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  padding: 6px 12px;
+  font-size: 11px;
+  background: var(--code);
+  color: var(--muted);
+}
+.editor-diagnostics:disabled {
+  opacity: 1;
+}
+.editor-diagnostics.error {
+  color: #f48771;
+}
+.editor-diagnostics.warning {
+  color: #cca700;
+}
+.editor-diagnostics.clean > span:first-child {
+  color: #89d185;
+}
+.diagnostic-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diagnostic-count {
+  margin-left: auto;
+  font:
+    10px Consolas,
+    monospace;
+}
+.editor .cm-diagnostic {
+  font:
+    12px/1.6 "Segoe UI",
+    sans-serif;
+  padding: 6px 10px;
+}
+.editor .cm-tooltip {
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 15px #0005;
+}
+.editor .cm-panel.cm-panel-lint {
+  background: var(--raised);
+  color: var(--text);
+  border-color: var(--border);
+  max-height: 150px;
+}
+.editor .cm-panel-lint ul [aria-selected] {
+  background: var(--editor-selection);
+  color: var(--text);
+}
+.editor .cm-lintRange-error {
+  background: none;
+  text-decoration: underline wavy #f14c4c;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.editor .cm-lintRange-warning {
+  background: none;
+  text-decoration: underline wavy #cca700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.editor .cm-lint-marker-error {
+  color: #f14c4c;
 }
 .cm-editor {
   height: 100%;

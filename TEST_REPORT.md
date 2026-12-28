@@ -2,7 +2,15 @@
 
 Ngày thực hiện: 2026-12-28. Mọi kết quả dưới đây chỉ được cập nhật sau khi lệnh chạy thật.
 
-## Kết quả bàn giao đã xác minh
+## Cập nhật editor theo VS Code
+
+- **83/83** unit/integration pass local, gồm 32 ca phân tích tĩnh mới; 10 bài mẫu không có cảnh báo giả. Kiểm tra scope, vị trí token/dòng, tên biến/hàm, arity, lvalue, kiểu dữ liệu cơ bản, lỗi cú pháp, dấu chấm phẩy, syntax ngoài MVP và giới hạn diagnostics.
+- **14/14** E2E pass local trên production preview, 7 desktop + 7 mobile. Ca mới kiểm tra Tab tới tab stop 4 cột ngay tại con trỏ, Tab/Shift+Tab nhiều dòng, Enter giữ lề, focus không nhảy khi Tab, Esc rồi Tab thoát editor, bảng màu/font, lỗi hiện ngay khi gõ và tự hết sau sửa.
+- Linter chỉ phân tích AST trong Worker riêng; test xác nhận code có input, vòng lặp vô hạn và đệ quy không bị thực thi trong quá trình kiểm tra tĩnh.
+- Các ca E2E mới được chạy lại trong CI cả trước deploy và trực tiếp trên URL công khai sau deploy. Trạng thái và log từng lần chạy: https://github.com/viethuy0627/codevision-poc/actions.
+- Giới hạn hiện tại: parser báo lỗi cú pháp đầu tiên; semantic checks cơ bản, không thay thế clangd/compiler C++ đầy đủ. Tính năng C++ đã biết nhưng ngoài MVP là cảnh báo vàng.
+
+## Kết quả bàn giao MVP đầu tiên đã xác minh
 
 Website: **https://viethuy0627.github.io/codevision-poc/** — HTTPS, HTTP 200.
 

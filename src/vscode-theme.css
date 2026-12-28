@@ -1,0 +1,289 @@
+/* Palette sampled from the user's VS Code screenshot. No external theme assets. */
+:root:not([data-theme="light"])
+  :is(.topbar, .sidebar, .console-header, .console-body, .bottom-hint) {
+  background: #181818;
+}
+:root:not([data-theme="light"]) :is(.toolbar, .playback, .pane-header) {
+  background: #252526;
+}
+:root:not([data-theme="light"])
+  :is(.visual-pane, .code-pane, .file-tab, .modal) {
+  background: #1f1f1f;
+}
+:root:not([data-theme="light"]) .brand-icon {
+  background: #007acc;
+  box-shadow: none;
+  border-radius: 8px;
+}
+:root:not([data-theme="light"]) :is(.run-button, .play-circle) {
+  background: #007acc;
+  box-shadow: none;
+}
+:root:not([data-theme="light"]) .run-button:hover {
+  background: #1177bb;
+}
+:root:not([data-theme="light"]) .nav-item.selected {
+  color: #fff;
+  background: #04395e;
+  border-color: #007acc66;
+}
+:root:not([data-theme="light"])
+  :is(.nav-item.selected svg, .nav-indicator, .lesson-dot) {
+  color: #75beff;
+}
+:root:not([data-theme="light"]) .example-shortcut.active {
+  color: #75beff;
+}
+:root:not([data-theme="light"])
+  :is(.example-shortcut.active .lesson-dot, .nav-indicator) {
+  background: #3794ff;
+}
+:root:not([data-theme="light"]) :is(.badge, .type-tag) {
+  background: #3794ff13;
+  color: #9cdcfe;
+  border-color: #3794ff33;
+}
+:root:not([data-theme="light"]) .data-view {
+  background: #202020;
+  border-color: #3b3b3b;
+}
+:root:not([data-theme="light"]) .array-bar {
+  background: linear-gradient(#3794ff, #2463a1);
+  border-color: #75beff88;
+  color: #fff;
+}
+:root:not([data-theme="light"]) .array-item.read .array-bar {
+  background: linear-gradient(#d7ba7d, #977c35);
+  border-color: #e9bf83;
+}
+:root:not([data-theme="light"]) .array-item.write .array-bar {
+  background: linear-gradient(#4ec9b0, #287c69);
+  border-color: #82dcc3;
+}
+:root:not([data-theme="light"]) .legend-default {
+  background: #3794ff;
+}
+:root:not([data-theme="light"]) .explanation {
+  background: #252526;
+  border-color: #3d3d3d;
+  border-left-color: #3794ff;
+}
+:root:not([data-theme="light"]) .explanation.condition-false {
+  border-left-color: #cca700;
+}
+:root:not([data-theme="light"])
+  :is(
+    .explanation-title,
+    .explanation-icon,
+    .variable-name,
+    .state-tabs button.active,
+    .step-count b,
+    .array-label code
+  ) {
+  color: #9cdcfe;
+}
+:root:not([data-theme="light"])
+  :is(
+    .explanation p,
+    .value-cell,
+    .help-content,
+    .example-card p,
+    .help-button,
+    .section-title
+  ) {
+  color: #cccccc;
+}
+:root:not([data-theme="light"])
+  :is(.state-tabs button.active:after, .file-tab) {
+  border-top-color: #007acc;
+}
+:root:not([data-theme="light"]) .state-tabs button.active:after {
+  background: #007acc;
+}
+:root:not([data-theme="light"]) .view-toggle button.active {
+  background: #04395e;
+  color: #75beff;
+}
+:root:not([data-theme="light"]) .scalar-box {
+  background: #3794ff12;
+  border-color: #3794ff88;
+}
+:root:not([data-theme="light"]) .scalar-box strong {
+  color: #9cdcfe;
+}
+:root:not([data-theme="light"]) .scalar-box.changed {
+  background: #4ec9b015;
+  border-color: #4ec9b0;
+}
+:root:not([data-theme="light"]) .stack-frame.current {
+  background: #04395e;
+  color: #9cdcfe;
+  border-color: #007acc;
+}
+:root:not([data-theme="light"]) .splitter {
+  background: #303030;
+  border-color: #3f3f3f;
+}
+:root:not([data-theme="light"]) .splitter:hover {
+  background: #007acc;
+}
+:root:not([data-theme="light"]) :is(.sidebar-bottom, .help-hero) {
+  background: #252526;
+  border-color: #3f3f3f;
+}
+:root:not([data-theme="light"])
+  :is(
+    .tip-icon,
+    .sidebar-bottom button,
+    .help-content h3,
+    .doc-link,
+    .concepts,
+    .help-hero p,
+    .section-title svg,
+    .console-tab svg:first-child
+  ) {
+  color: #9cdcfe;
+}
+:root:not([data-theme="light"]) .stdin textarea {
+  background: #252526;
+  border-color: #3f3f3f;
+  color: #d4d4d4;
+}
+:root:not([data-theme="light"])
+  :is(.secondary, .view-toggle, .modal, .bottom-hint, .editor-footer) {
+  border-color: #3f3f3f;
+}
+:root:not([data-theme="light"]) .cm-editor {
+  color: #d4d4d4;
+}
+:root:not([data-theme="light"])
+  :is(
+    .eyebrow,
+    .nav-label,
+    .lesson-label,
+    th,
+    .array-index,
+    .array-caption,
+    .legend,
+    .console-meta,
+    .console-count,
+    .output-label,
+    .stdin label,
+    .stdin small,
+    .workspace-footer,
+    .pane-header-right,
+    .editor-footer,
+    .local-status,
+    .breadcrumb
+  ) {
+  color: #999999;
+}
+:root:not([data-theme="light"]) .explanation-title span {
+  color: #b3b3b3;
+}
+:root:not([data-theme="light"]) .cv-executing-line {
+  background: #264f7855 !important;
+  border-left-color: #3794ff;
+}
+:root:not([data-theme="light"]) .cv-error-line {
+  background: #f14c4c18 !important;
+  border-left-color: #f14c4c;
+}
+:root:not([data-theme="light"]) .toast {
+  background: #252526;
+  border-color: #454545;
+  color: #cccccc;
+}
+.eyebrow {
+  font-size: 10px;
+}
+.data-heading > span,
+.explanation-title {
+  font-size: 11px;
+}
+.explanation p {
+  font-size: 12px;
+  line-height: 1.65;
+}
+.state-tabs button {
+  font-size: 11px;
+}
+table {
+  font-size: 12px;
+}
+th {
+  font-size: 9px;
+}
+.type-tag {
+  font-size: 10px;
+}
+.legend,
+.array-caption {
+  font-size: 10px;
+}
+.array-index {
+  font-size: 12px;
+}
+.editor-footer {
+  gap: 8px;
+  font-size: 10px;
+}
+.editor-footer > span:last-child {
+  font-family: Consolas, monospace;
+}
+.cm-indent-guide {
+  background: linear-gradient(to right, #404040 1px, transparent 1px);
+}
+.cm-matchingBracket {
+  outline: 1px solid #8888;
+  background: #8882 !important;
+}
+[data-theme="light"] {
+  --editor-line: #eeeeee;
+  --editor-selection: #add6ff;
+}
+[data-theme="light"] .cv-token-control {
+  color: #af00db;
+}
+[data-theme="light"] .cv-token-variable {
+  color: #001080;
+}
+[data-theme="light"] .cv-token-bracket {
+  color: #795e26;
+}
+[data-theme="light"] .cv-token-square {
+  color: #af00db;
+}
+[data-theme="light"] .cm-indent-guide {
+  background: linear-gradient(to right, #d0d0d0 1px, transparent 1px);
+}
+[data-theme="light"] .editor-diagnostics.error {
+  color: #b5200d;
+}
+[data-theme="light"] .editor-diagnostics.warning {
+  color: #8c6b00;
+}
+@media (max-width: 760px) {
+  .editor .cm-scroller {
+    font-size: 14px !important;
+  }
+  .editor-footer {
+    font-size: 9px;
+  }
+  .editor-footer > span:first-child {
+    display: none;
+  }
+  .explanation p {
+    font-size: 11px;
+  }
+  .legend,
+  .array-caption {
+    font-size: 9px;
+  }
+  .editor-diagnostics {
+    font-size: 10px;
+  }
+  .state-tabs {
+    gap: 14px;
+  }
+}

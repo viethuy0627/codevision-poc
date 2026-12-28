@@ -1,4 +1,118 @@
 import { test, expect } from "@playwright/test";
+test("Tab/Shift+Tab, thụt lề khi Enter và màu editor theo VS Code", async ({
+  page,
+}, testInfo) => {
+  await page.goto("./");
+  const editor = page.getByRole("textbox", {
+    name: "Mã nguồn C++",
+    exact: true,
+  });
+  const draft = () =>
+    page.evaluate(
+      () => JSON.parse(localStorage.getItem("cv-draft")!).code as string,
+    );
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText("int main() {\n    int value = 1;");
+  const before = await draft(),
+    last = before.split("\n").at(-1)!;
+  await page.keyboard.press("Tab");
+  await expect(editor).toBeFocused();
+  await expect.poll(draft).toBe(before + " ".repeat(4 - (last.length % 4)));
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await draft()).split("\n").at(-1))
+    .toBe("    ");
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(async () => (await draft()).split("\n").at(-1))
+    .toBe("        ");
+  await page.keyboard.press("Shift+Tab");
+  await expect
+    .poll(async () => (await draft()).split("\n").at(-1))
+    .toBe("    ");
+  const text = await draft();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Tab");
+  await expect.poll(draft).toBe(
+    text
+      .split("\n")
+      .map((line) => "    " + line)
+      .join("\n"),
+  );
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(draft).toBe(text);
+  await expect(page.locator(".code-pane")).toHaveCSS(
+    "background-color",
+    "rgb(31, 31, 31)",
+  );
+  await expect(page.locator(".cv-token-keyword").first()).toHaveCSS(
+    "color",
+    "rgb(86, 156, 214)",
+  );
+  await expect(page.locator(".cm-scroller")).toHaveCSS(
+    "font-size",
+    testInfo.project.name === "mobile" ? "14px" : "16px",
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  await expect(editor).not.toBeFocused();
+});
+
+test("gạch đỏ và thông báo khi đang nhập, tự hết lỗi khi sửa", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("./");
+  const editor = page.getByRole("textbox", {
+    name: "Mã nguồn C++",
+    exact: true,
+  });
+  const replace = async (code: string) => {
+    await editor.click();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.insertText(code);
+  };
+  await replace("int main(){ int x = ; return 0; }");
+  await expect(page.locator(".cm-lintRange-error")).not.toHaveCount(0);
+  await expect(page.locator(".editor-diagnostics")).toContainText("Cú pháp");
+  await expect(page.locator(".cm-lintRange-error").first()).toHaveCSS(
+    "text-decoration-color",
+    "rgb(241, 76, 76)",
+  );
+  await page.locator(".cm-lintRange-error").first().hover();
+  await expect(page.locator(".cm-tooltip-lint")).toContainText("Cú pháp");
+  await expect(
+    page.getByRole("button", { name: "Bước tiếp", exact: true }),
+  ).toBeDisabled();
+  await replace("int main(){ int total=0; totla=3; missing(1); return 0; }");
+  await expect
+    .poll(() => page.locator(".cm-lintRange-error").allTextContents())
+    .toEqual(["totla", "missing"]);
+  await page
+    .getByRole("button", { name: "Xem lỗi trong code", exact: true })
+    .click();
+  await expect(page.locator(".cm-panel-lint")).toContainText(
+    "chưa được khai báo",
+  );
+  await replace("int main(){ int total=0; total=3; cout<<total; return 0; }");
+  await expect(page.locator(".cm-lintRange-error")).toHaveCount(0);
+  await expect(page.locator(".editor-diagnostics")).toContainText(
+    "Kiểm tra trực tiếp",
+  );
+  await replace("int main(){int x;cin>>x;while(true){}return 0;}");
+  await expect(page.locator(".editor-diagnostics")).toHaveClass(/clean/);
+  await expect(
+    page.getByRole("button", { name: "Bước tiếp", exact: true }),
+  ).toBeDisabled();
+  await replace("struct Item{int x;}; int main(){return 0;}");
+  await expect(page.locator(".cm-lintRange-warning")).not.toHaveCount(0);
+  await expect(page.locator(".cm-lintRange-error")).toHaveCount(0);
+  await page.getByLabel("Chọn bài mẫu").selectOption("bubble");
+  await expect(page.locator(".cm-lintRange-warning")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 test("timeline, snapshots, console, tốc độ và khôi phục", async ({
   page,
 }, testInfo) => {
@@ -105,15 +219,13 @@ test("sửa mã, báo lỗi thật, reset và worker riêng tư", async ({ page 
 
 test("import/export, thư viện, lỗi vòng lặp và phục hồi", async ({ page }) => {
   await page.goto("./");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "custom.cpp",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        'int main(){int a[]={10,2,7,6,4};for(int i=0;i<5;i++){cout<<a[i]<<" ";}return 0;}',
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "custom.cpp",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      'int main(){int a[]={10,2,7,6,4};for(int i=0;i<5;i++){cout<<a[i]<<" ";}return 0;}',
+    ),
+  });
   await expect(page.locator(".cm-content")).toContainText("10,2,7,6,4");
   await page.getByRole("button", { name: "Chạy code" }).click();
   await expect(

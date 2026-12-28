@@ -22,7 +22,7 @@
 
 Vector, STL khác, struct/class, template, con trỏ, tham chiếu, cấp phát động, mảng hai chiều, truyền mảng vào hàm, indexing/method string, getline, file I/O, macro, exception, do/while, switch, ternary, bitwise/shift, cast, const, auto, long/short/unsigned, overload/prototype, tham số mặc định, multi-declaration `int a,b`, initializer chỉ bằng `{}` không có `=`, literal số mũ/hex/suffix, Unicode char. Số âm nhỏ nhất int bằng literal `-2147483648` chưa hỗ trợ; có thể biểu diễn `-2147483647 - 1`.
 
-Cú pháp không thuộc phạm vi bị parser/runtime báo lỗi rõ ràng. Tên hàm không tồn tại và lỗi semantic có thể chỉ được kiểm tra khi nhánh được chạy; chưa có static semantic analyzer toàn chương trình.
+Cú pháp không thuộc phạm vi bị parser/runtime báo lỗi rõ ràng. Editor có kiểm tra tĩnh cơ bản khi đang gõ, bao gồm biến/hàm chưa khai báo ở cả nhánh không chạy, duplicate, scope, số đối số và một số lỗi kiểu. Cảnh báo vàng phân biệt tính năng C++ đã biết nhưng chưa hỗ trợ. Parser báo lỗi cú pháp đầu tiên; sửa lỗi đó để phân tích tiếp. Đây chưa phải clangd/compiler đầy đủ: các lỗi phụ thuộc dữ liệu, khởi tạo, mọi quy tắc kiểu/overload/return và hành vi undefined chưa được kiểm tra tĩnh toàn bộ; runtime vẫn kiểm tra lúc Chạy.
 
 ## Khác biệt cần biết
 

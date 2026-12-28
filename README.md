@@ -14,6 +14,8 @@ Chọn một trong 10 bài mẫu, sửa code, nhập stdin rồi nhấn **Chạy
 
 Code được lưu tự động trên trình duyệt; mục Lưu hỗ trợ nhiều đoạn code, đổi tên và xóa. Import/export .cpp để chuyển thiết bị. Không xóa dữ liệu trình duyệt nếu chưa xuất bản sao. Offline hoạt động sau khi service worker cache đầy đủ tài nguyên bản production; lần tải đầu cần mạng.
 
+Editor dùng bảng màu gần VS Code Dark+, font Consolas 16px trên desktop, 14px trên mobile. **Tab** chèn dấu cách tới cột chia hết cho 4; **Shift+Tab** lùi lề; chọn nhiều dòng rồi Tab để thụt cả khối. Enter tự giữ lề. **Esc rồi Tab** chuyển focus ra ngoài editor. **F8** tới lỗi tiếp theo, **Ctrl+Shift+M** mở danh sách lỗi. Gạch đỏ/tooltip và dòng trạng thái tự cập nhật sau khoảng 220ms ngừng gõ; không cần chạy chương trình.
+
 ## Phát triển
 
 Node.js 24, npm, g++ (tùy chọn để đối chiếu compiler).

@@ -45,6 +45,7 @@ import {
 import { CodeEditor } from "./Editor";
 import { examples } from "./examples";
 import type { RunResult, TraceStep, Variable } from "./engine/types";
+import type { SourceDiagnostic } from "./engine/diagnostics";
 type Saved = {
   id: string;
   name: string;
@@ -81,6 +82,8 @@ const stored = read<{ code: string; input: string; example: string } | null>(
 );
 const initial = examples.find((e) => e.id === stored?.example) ?? examples[0];
 export default function App() {
+  const [diagnostics, setDiagnostics] = useState<SourceDiagnostic[]>([]),
+    [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [code, setCode] = useState(stored?.code ?? initial.code),
     [input, setInput] = useState(stored?.input ?? initial.input),
     [exampleId, setExampleId] = useState(initial.id);
@@ -534,6 +537,8 @@ export default function App() {
                   onChange={edit}
                   line={step?.line ?? 0}
                   errorLine={result?.error?.line}
+                  onDiagnostics={setDiagnostics}
+                  onCursorChange={setCursor}
                 />
                 <div className="editor-footer">
                   <span>
@@ -543,8 +548,10 @@ export default function App() {
                     Cú pháp hỗ trợ <ArrowRight size={12} />
                   </button>
                   <span>
-                    Ln {result?.error?.line ?? step?.line ?? 1}, Col{" "}
-                    {step?.column ?? 1}
+                    <span title="Tab: 4 dấu cách. Shift+Tab: lùi lề. Esc rồi Tab: thoát editor.">
+                      Spaces: 4
+                    </span>{" "}
+                    · Ln {cursor.line}, Col {cursor.column}
                   </span>
                 </div>
               </section>
@@ -969,7 +976,13 @@ export default function App() {
                 </button>
                 <div>
                   <span className="console-count">
-                    {result?.error ? "1 lỗi" : "0 lỗi"}
+                    {diagnostics.some((d) => d.severity === "error")
+                      ? `${diagnostics.filter((d) => d.severity === "error").length} lỗi trong code`
+                      : result?.error
+                        ? "1 lỗi thực thi"
+                        : diagnostics.length
+                          ? `${diagnostics.length} cảnh báo`
+                          : "0 lỗi"}
                   </span>
                   <span className="console-meta">stdin / stdout</span>
                   <button
@@ -1250,8 +1263,12 @@ export default function App() {
                   Chọn bài mẫu hoặc nhập code. Điền stdin trước khi chạy. Nhấn{" "}
                   <kbd>Ctrl + Enter</kbd>, dùng nút tiến/lùi, Phát/Tạm dừng hoặc
                   kéo timeline. Console, biến, bộ nhớ và call stack cùng cập
-                  nhật theo bước đang chọn. Ctrl+F tìm trong editor; kéo vạch
-                  giữa để đổi kích thước.
+                  nhật theo bước đang chọn. Tab chèn dấu cách theo lề 4 cột;
+                  Shift+Tab lùi lề, Enter giữ lề. Esc rồi Tab để chuyển ra ngoài
+                  editor. Lỗi cú pháp và tên biến/hàm sai được gạch đỏ ngay khi
+                  ngừng gõ một chút; di chuột lên gạch đỏ để xem lỗi, F8 tới lỗi
+                  tiếp theo. Ctrl+F tìm trong editor; kéo vạch giữa để đổi kích
+                  thước.
                 </p>
                 <h3>2. C++ được hỗ trợ</h3>
                 <p>
