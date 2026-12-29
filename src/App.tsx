@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   lazy,
   Suspense,
   type CSSProperties,
@@ -54,6 +55,8 @@ import { Debugger } from "./Debugger";
 import { hitsBreakpoint } from "./debug";
 import { Toolbox } from "./Toolbox";
 import { Modal } from "./Modal";
+import { SiteUpdateNotice } from "./SiteUpdateNotice";
+import { siteUpdates } from "./site-updates";
 import { RecoveryPanel, downloadText } from "./RecoveryPanel";
 import {
   readLocal as read,
@@ -80,6 +83,10 @@ const format = displayValue;
 const stored = read<Draft | null>("cv-draft", null);
 const initial = examples.find((e) => e.id === stored?.example) ?? examples[0];
 export default function App() {
+  const updating = useSyncExternalStore(
+    siteUpdates.subscribe,
+    siteUpdates.snapshot,
+  ).updating;
   const [aiOpen, setAiOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState<SourceDiagnostic[]>([]),
     [cursor, setCursor] = useState({ line: 1, column: 1 });
@@ -459,7 +466,7 @@ export default function App() {
           </a>
         </div>
       </header>
-      <div className="app-body">
+      <div className="app-body" inert={updating}>
         <aside className="sidebar">
           <div className="nav-label">KHÁM PHÁ</div>
           <button className="nav-item selected" onClick={() => setModal(null)}>
@@ -568,6 +575,10 @@ export default function App() {
               </div>
             </div>
           </section>
+          <SiteUpdateNotice
+            disabled={busy || openingDocument || persistence.status !== "saved"}
+            prepare={preserveCurrent}
+          />
           {persistence.issues.length > 0 && <RecoveryPanel />}
           {persistence.status === "error" && (
             <p role="alert" className="storage-warning">

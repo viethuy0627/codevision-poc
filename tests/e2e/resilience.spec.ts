@@ -233,7 +233,7 @@ test("bài luyện lọc chủ đề, ca biên và cú pháp C++ bổ sung", asy
     .getByRole("button", { name: "Chấm bài Dijkstra với min heap" })
     .click();
   await expect(
-    dialog.getByRole("heading", { name: "Kết quả: 0/3 ca đã chạy đạt" }),
+    dialog.getByRole("heading", { name: "Kết quả: 0/8 ca đã chạy đạt" }),
   ).toBeVisible();
   await expect(dialog.locator(".case-result.fail").first()).toContainText(
     "Ca này kiểm tra:",

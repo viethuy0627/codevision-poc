@@ -15,7 +15,7 @@ GitHub lưu mã nguồn ứng dụng, **không lưu code/tiến độ của từ
 
 Mở **Bàn học & công cụ → Sao lưu & duy trì → Xuất toàn bộ dữ liệu .json**. Tệp bao gồm bản nháp, code đã lưu, theme, bộ test, tiến độ, bài đang luyện, binding hình và tối đa 20 phiên bản IndexedDB. Các mục dữ liệu lỗi/kho bản gốc cần xuất riêng trong Phục hồi dữ liệu. Cache mô hình AI không nằm trong tệp. Cất bản JSON ở thư mục/ổ đĩa bạn quản lý, nhất là trước khi xóa dữ liệu hoặc chuyển máy.
 
-Khôi phục kiểm tra định dạng trước khi ghi, gộp code đã lưu theo code + input, đổi ID bị trùng, giữ bản nháp hiện tại thành một snippet và tải lại trang. Nếu ghi storage thất bại, ứng dụng cố khôi phục nguyên các khóa gốc. Tệp giới hạn 32 MB; dữ liệu lớn cần xuất và dọn theo đợt. Source quá 30.000 ký tự vẫn có thể được sao lưu, nhưng giới hạn thực thi không thay đổi.
+Khôi phục kiểm tra định dạng trước khi ghi, gộp code đã lưu theo code + input, đổi ID bị trùng, giữ bản nháp hiện tại thành một snippet và tải lại trang. Trước khi ghi, app cất bản sao workspace/lịch sử vào Kho dữ liệu gốc đã cất (workspace-before-import). Ghi lịch sử dùng một transaction chưa commit cho tới khi ghi localStorage thành công. Nếu một phía lỗi, history abort và các khóa gốc được hoàn tác; khi trình duyệt tiếp tục từ chối ghi, có thể tải bản JSON trước khi nhập từ kho phục hồi. Không có giao dịch nguyên tử chung giữa hai API khi trình duyệt/máy bị tắt đột ngột. Tệp giới hạn 32 MB; dữ liệu lớn cần xuất và dọn theo đợt. Source quá 30.000 ký tự vẫn có thể được sao lưu, nhưng giới hạn thực thi không thay đổi.
 
 ## Giữ khả năng chuyển nhà cung cấp
 
@@ -27,7 +27,7 @@ Không chỉ sao lưu thư mục `dist`: source và lockfile mới là phần c�
 
 1. Giữ repository công khai và kiểm tra Settings → Pages khi website không truy cập được. Xem log Actions trước khi sửa cấu hình.
 2. Dependabot đề xuất cập nhật npm/Actions mỗi tháng (không auto-merge); CI chạy đầy đủ trên PR, PR không được deploy. Kiểm tra Security/Dependabot alerts của GitHub khi có thông báo; cập nhật dependency trên nhánh riêng và chạy lint/type-check/unit/native/browser tests trước khi đưa lên main.
-3. Khi giao diện còn bản cũ, đóng các tab CodeVision rồi mở lại để service worker mới activate. Đừng xóa dữ liệu trình duyệt trước khi xuất JSON.
+3. Khi có thông báo bản mới, nhấn Lưu bài và cập nhật. App giữ bài rồi kích hoạt worker/tải lại tab này; tab khác vẫn chờ người dùng lưu. Khi nâng từ bản cũ chưa có thông báo hoặc worker lỗi, đóng/mở lại các tab. Cache giữ shell hiện tại và một phiên bản trước; không đảm bảo tải lại lazy asset của nhiều phiên bản quá cũ. Đừng xóa dữ liệu trình duyệt trước khi xuất JSON.
 4. Nếu phát hành bị lỗi, revert commit lỗi và push main; pipeline kiểm tra và triển khai lại bản trước. Giữ bản dữ liệu cá nhân riêng khi thay đổi storage schema.
 
 Hiện không dùng tên miền riêng phải gia hạn, máy chủ thuê, larger Actions runner, database hoặc quota API AI. Ngân sách 0đ là theo dịch vụ/hạn mức miễn phí hiện hành, không bao gồm điện, thiết bị và kết nối Internet của người dùng.
@@ -41,3 +41,5 @@ Sau khi ngừng gõ 1,2 giây, app giữ một phiên bản IndexedDB; trước 
 Schema được kiểm tra lúc khởi động; lỗi JSON hoặc sai kiểu dùng giá trị an toàn, giữ raw nguyên và chặn ghi mục lỗi. Phục hồi cho xuất raw, hoặc cất vào kho bản gốc rồi đặt lại. Kho raw tối đa 10 mục, không nằm trong JSON; hãy tải riêng khi cần. Khi IndexedDB bị chặn/đầy, app báo và không xóa bản gốc để giả vờ phục hồi thành công.
 
 Trạng thái lưu chỉ phản ánh localStorage, không bảo đảm bạn đã có bản sao ngoài thiết bị. Hai tab khác nội dung sẽ cảnh báo và cho giữ bản của tab này hoặc mở bản mới nhất sau khi cất bản còn lại. Không cam kết hòa trộn hai lượt ghi đúng đồng thời; xuất cả hai nếu cần. Dung lượng ước tính gồm cache offline/AI. Nút lưu bền vững có thể được trình duyệt chấp nhận hoặc từ chối; kể cả được cấp, người dùng vẫn có thể xóa dữ liệu. App nhắc xuất JSON sau 7 ngày tính từ lần yêu cầu tải gần nhất, không kiểm tra được tệp đã lưu thực sự.
+
+Lịch sử và kho raw cũng được kiểm tra schema khi đọc IndexedDB. Bản sai kiểu được cất raw rồi mới loại khỏi danh sách hoạt động; nếu không cất được thì không xóa gốc. Nếu lỗi render ngoài dự kiến, màn hình phục hồi cho xuất chuỗi localStorage gốc, không phải JSON học tập có thể nhập trực tiếp.

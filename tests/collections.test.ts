@@ -21,7 +21,7 @@ describe("nested C++ and ordered collections", () => {
       expect(() => JSON.stringify(r)).not.toThrow();
     });
   for (const [body, message] of [
-    ["map<int,int> m={{1,2}};pair<int,int>& p=*m.begin();", "lvalue"],
+    ["map<int,int> m={{1,2}};pair<int,int>& p=*m.begin();", "khóa const"],
     ["map<int,int> m={{1,2}};auto p=*m.begin();p.first=3;", "const"],
     ["map<int,int> m={{1,2}};for(auto p:m)p.first=3;", "const"],
     [

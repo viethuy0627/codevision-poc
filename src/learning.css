@@ -489,3 +489,88 @@
 [data-theme="light"] .unsaved-status {
   color: #805610;
 }
+
+.update-notice {
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 14px 18px;
+  margin: 12px 0;
+  color: var(--text);
+}
+.update-notice p {
+  line-height: 1.6;
+  margin: 8px 0;
+}
+.app-recovery {
+  max-width: 720px;
+  margin: 10vh auto;
+  padding: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+.app-recovery button {
+  margin: 8px;
+  padding: 12px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.graph-lab label {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 90px;
+}
+.graph-lab .tool-row input {
+  width: 100%;
+}
+.graph-edges-input {
+  margin: 16px 0;
+}
+.graph-edges-input textarea {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font:
+    13px/1.6 Consolas,
+    monospace;
+  resize: vertical;
+}
+.diagram-scroll .path-edge {
+  stroke: #4daafc;
+  stroke-width: 4;
+}
+.diagram-node.on-path circle {
+  stroke: #4daafc;
+  stroke-width: 4;
+}
+.diagram-scroll .edge-weight {
+  fill: var(--text);
+  stroke: var(--panel);
+  stroke-width: 5px;
+  paint-order: stroke;
+  font:
+    12px Consolas,
+    monospace;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.graph-path-summary {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+}
+
+.diagram-scroll .active-edge {
+  stroke: #e1ae65;
+  stroke-width: 4;
+}

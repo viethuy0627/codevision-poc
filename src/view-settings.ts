@@ -6,6 +6,9 @@ export interface ViewSettings {
   root: string;
   visited: string;
   parent: string;
+  distance?: string;
+  source?: string;
+  target?: string;
 }
 export const defaultView: ViewSettings = {
   mode: "data",

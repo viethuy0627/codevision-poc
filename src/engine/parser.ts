@@ -460,25 +460,6 @@ export class Parser {
         this.expect(";");
         return { ...pos, kind };
       }
-    const qualified = this.is("std") && this.tokens[this.i + 1]?.text === "::";
-    const stream = this.tokens[this.i + (qualified ? 2 : 0)]?.text;
-    if (stream === "cout" || stream === "cin") {
-      if (qualified) {
-        this.take();
-        this.take();
-      }
-      this.take();
-      const values: Expr[] = [];
-      const output = stream === "cout";
-      do {
-        this.expect(output ? "<<" : ">>");
-        values.push(this.expression(1, true));
-      } while (this.is(output ? "<<" : ">>"));
-      this.expect(";");
-      return output
-        ? { ...pos, kind: "output", values }
-        : { ...pos, kind: "input", targets: values };
-    }
     const expr = this.expression();
     this.expect(";");
     return { ...pos, kind: "expr", expr };
@@ -575,7 +556,7 @@ export class Parser {
       }
     } else if (
       pos.kind === "id" &&
-      (!reserved.has(pos.text) || ["endl", "cin"].includes(pos.text))
+      (!reserved.has(pos.text) || ["endl", "cin", "cout"].includes(pos.text))
     ) {
       let name = pos.text;
       const qualified = name === "std";

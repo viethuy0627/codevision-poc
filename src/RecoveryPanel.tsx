@@ -165,7 +165,7 @@ export function HistoryPanel({
                 className="secondary"
                 onClick={() =>
                   downloadText(
-                    `codevision-recovery-${r.createdAt}.txt`,
+                    `codevision-recovery-${r.createdAt}.${r.key === "workspace-before-import" ? "json" : "txt"}`,
                     r.raw,
                     "text/plain",
                   )

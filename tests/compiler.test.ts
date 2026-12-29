@@ -1,4 +1,5 @@
 import { languageCases } from "./language-fixtures";
+import { invalidPrograms } from "./preflight-fixtures";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +16,34 @@ const differentialCases: [string, string, string?][] = [
 ];
 const available =
   spawnSync("g++", ["--version"], { timeout: 5000 }).status === 0;
+it.skipIf(!available)(
+  "g++ rejects the same preflight errors before executing anything",
+  () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "codevision-invalid-"));
+    try {
+      for (const code of invalidPrograms) {
+        const source = path.join(dir, "main.cpp");
+        writeFileSync(
+          source,
+          "#include <bits/stdc++.h>\nusing namespace std;\n" + code,
+        );
+        const native = spawnSync(
+          "g++",
+          ["-std=c++17", "-fsyntax-only", source],
+          { timeout: 15000, encoding: "utf8" },
+        );
+        expect(native.error).toBeUndefined();
+        expect(native.status).not.toBe(0);
+        const r = cppAdapter.execute(code, "");
+        expect(r.error).toBeDefined();
+        expect(r.steps).toEqual([]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  45000,
+);
 it.skipIf(!available)(
   "đối chiếu tất cả bài mẫu với g++ C++17",
   () => {

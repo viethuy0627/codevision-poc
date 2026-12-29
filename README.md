@@ -10,7 +10,7 @@ MVP dùng interpreter AST cho tập con C++, không phải compiler C++ hoàn ch
 
 ## Sử dụng
 
-Chọn một trong **28 bài mẫu**, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, vector, mảng, stack/queue, max heap, console, lịch sử và call stack đồng bộ theo snapshot.
+Chọn một trong **29 bài mẫu**, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, vector, mảng, stack/queue, max heap, console, lịch sử và call stack đồng bộ theo snapshot.
 
 Code được lưu tự động trên trình duyệt, có trạng thái lưu và cảnh báo xung đột giữa các tab; mục Lưu hỗ trợ nhiều đoạn code, đổi tên và xóa. Import/export .cpp để chuyển thiết bị. Không xóa dữ liệu trình duyệt nếu chưa xuất bản sao. Offline hoạt động sau khi service worker cache đầy đủ tài nguyên bản production; lần tải đầu cần mạng.
 
@@ -70,3 +70,11 @@ Không cần biến môi trường hay secret cho ứng dụng. CI dùng quyền
 - [Giấy phép dependency](THIRD_PARTY_LICENSES.md)
 
 Source dự án phát hành theo MIT. Không bảo đảm tương đương compiler với mọi chương trình C++; tham khảo các giới hạn đã công khai trước khi dùng để học ngữ nghĩa nâng cao.
+
+## Cập nhật độ chính xác và phục hồi
+
+Trước khi chạy, Worker dùng cùng bộ kiểm tra tĩnh như editor: lỗi ở nhánh không chạy hoặc hàm chưa gọi vẫn chặn thực thi. cin/cout theo độ ưu tiên C++ và có trạng thái stream trong điều kiện. 25 bài thực hành có 200 ca chuẩn, gồm 5 input sinh từ seed cố định cho mỗi bài ngoài 3 ca cơ bản.
+
+Khôi phục JSON giữ bản sao trước khi nhập trong Kho dữ liệu gốc đã cất; lỗi ghi storage hoàn tác cả lịch sử và dữ liệu học tập khi trình duyệt cho phép. Lịch sử sai schema được cách ly trước khi hiển thị; lỗi render có màn hình xuất dữ liệu gốc.
+
+Bàn học có Đồ thị có trọng số: nhập cạnh có hướng không âm, chọn nguồn/đích, mở Dijkstra C++ và xem parent/dist/đường đi từ trace. Khi có bản website mới, dùng Lưu bài và cập nhật; tab khác chờ bạn lưu riêng. Lần đầu nhận tính năng này từ bản cũ vẫn cần đóng/mở lại các tab.

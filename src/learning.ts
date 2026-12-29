@@ -1,5 +1,6 @@
 import { examples } from "./examples";
 import { practiceLessons } from "./practice";
+import { generatedCases } from "./lesson-cases";
 import type { TestCase } from "./workspace";
 export interface Lesson {
   id: string;
@@ -39,7 +40,7 @@ function lesson(
     solution,
   };
 }
-export const lessons: Lesson[] = [
+const baseLessons: Lesson[] = [
   lesson(
     "sum-practice",
     "Tính tổng hai số",
@@ -142,6 +143,10 @@ export const lessons: Lesson[] = [
   ),
   ...practiceLessons,
 ];
+export const lessons = baseLessons.map((l) => ({
+  ...l,
+  tests: [...l.tests, ...generatedCases(l.id, l.tests)],
+}));
 export function sampleLesson(id: string) {
   return examples.find((e) => e.id === id);
 }

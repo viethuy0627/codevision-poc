@@ -12,7 +12,7 @@ Mở biểu tượng quyển sách trên thanh công cụ, hoặc **Bàn học &
 
 ## Bài tập
 
-25 bài thực hành theo 6 chủ đề: nhập môn, vector/STL, cấu trúc dữ liệu, tìm kiếm/kỹ thuật, đồ thị và quy hoạch động. Có BFS/DFS/Dijkstra/Kahn, prefix sum, hai con trỏ, sliding window, Fibonacci/cầu thang/đổi xu/LIS/balo 0/1. Tìm theo tên/đề và lọc theo chủ đề hoặc tiến độ. Mỗi bài có đề, code khởi đầu, 3 mức gợi ý, lời giải tham khảo và 3 test chuẩn.
+25 bài thực hành theo 6 chủ đề: nhập môn, vector/STL, cấu trúc dữ liệu, tìm kiếm/kỹ thuật, đồ thị và quy hoạch động. Có BFS/DFS/Dijkstra/Kahn, prefix sum, hai con trỏ, sliding window, Fibonacci/cầu thang/đổi xu/LIS/balo 0/1. Tìm theo tên/đề và lọc theo chủ đề hoặc tiến độ. Mỗi bài có đề, code khởi đầu, 3 mức gợi ý, lời giải tham khảo và 8 test chuẩn: 3 ca cơ bản + 5 input sinh từ seed cố định. Tổng 200 ca được đối chiếu g++ C++17; test công khai không bảo đảm mọi lời giải đều đúng ngoài các ca đã chạy.
 
 **Bắt đầu** sao lưu code đang sửa rồi mở code khởi đầu. Sau khi viết, vào Bộ test case và chọn **Chấm bài**. Tiến độ chỉ cập nhật khi bộ test chuẩn của bài chạy xong, không dựa vào các ca tự chỉnh. Chấm bài chuẩn bỏ khác biệt khoảng trắng. Lời giải xem riêng; mở lời giải không tự đánh dấu hoàn thành. Tiến độ/lần chấm lưu cục bộ và có trong bản JSON sao lưu.
 
@@ -52,3 +52,9 @@ Chọn biến đang xem, rồi **Chế độ hình cấu trúc**:
 Dùng nút +/- để zoom (50–300%), kéo nền để pan hoặc kéo nút đổi bố cục; focus nút rồi dùng phím mũi tên cũng được. Đặt lại hình xóa dịch chuyển/zoom. Cạnh vàng là phần tử danh sách kề vừa được đọc; chọn mảng cha để tô cây khám phá/đường đi có trong snapshot (không tự suy đoán). Binding được nhớ trên thiết bị và có trong JSON.
 
 Các hình liên kết dùng **chỉ số**, chưa thực thi struct/pointer C++ tổng quát. Có 3 bài mẫu riêng cho BFS danh sách kề, Linked List chỉ số và BST chỉ số. Hình tối đa 20 nút/80 cạnh graph, heap 31 nút; cảnh báo liên kết vượt chỉ số hoặc chu trình, dữ liệu đầy đủ vẫn ở bảng Biến. Bảng vector lồng nhau giới hạn 32 hàng × 32 cột khi hiển thị.
+
+## Bàn đồ thị có trọng số
+
+Mở Bàn học → Đồ thị có trọng số. Nhập n, nguồn, đích và các dòng u v w. Mỗi dòng là cạnh có hướng; nhập cả hai chiều nếu muốn vô hướng. Giới hạn 1–8 đỉnh/16 cạnh/trọng số nguyên 0–1000; không cho trọng số âm vì Dijkstra không áp dụng. Nút Mở Dijkstra và trực quan giữ bài đang viết trước khi mở chương trình C++ thật.
+
+Hình nhận vector<vector<pair<int,int>>> với pair<đỉnh, trọng số>, nhãn cạnh, biến nguồn, mảng dist/parent/settled và đích xem đường. Path truy theo parent ở snapshot hiện tại, kiểm tra chu trình và cạnh tồn tại; chưa khẳng định tối ưu ở bước trung gian. Đổi đích xem hình không chạy lại thuật toán; đổi nguồn trong chương trình phải chạy lại. Khoảng cách INF của ví dụ là 1000000. Nút Đến bước cuối rồi Bước trước hai lần quay về local trước khi main kết thúc.

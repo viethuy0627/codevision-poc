@@ -1,4 +1,10 @@
-import { loadView, saveView, type ViewSettings } from "./view-settings";
+import { readGraph, parentPath } from "./graph-model";
+import {
+  loadView,
+  saveView,
+  defaultView,
+  type ViewSettings,
+} from "./view-settings";
 import { useState, useId, useRef, type ReactNode } from "react";
 import type { Variable, TraceStep, SnapshotValue } from "./engine/types";
 type Mode = "data" | "graph" | "list" | "tree";
@@ -14,10 +20,29 @@ export function StructureInspector({
   step?: TraceStep;
   children: ReactNode;
 }) {
+  const weighted = variable.type
+    .replace(/\s/g, "")
+    .includes("vector<vector<pair<");
   const profileKey = `${variable.scope}:${variable.name}:${variable.type}`;
-  const [settings, setSettings] = useState(() => loadView(profileKey)),
+  const [settings, setSettings] = useState(() => {
+      const saved = loadView(profileKey);
+      return weighted && saved === defaultView
+        ? {
+            ...saved,
+            mode: "graph" as const,
+            parent: "parent",
+            visited: "settled",
+            distance: "dist",
+            source: "source",
+            target: "",
+          }
+        : saved;
+    }),
     [viewWarning, setViewWarning] = useState("");
   const { mode, link, right, root, visited, parent } = settings;
+  const distance = settings.distance ?? "",
+    source = settings.source ?? "",
+    target = settings.target ?? "";
   const update = (change: Partial<ViewSettings>) => {
     const next = { ...settings, ...change };
     setSettings(next);
@@ -34,12 +59,42 @@ export function StructureInspector({
     ),
     nested =
       Array.isArray(variable.value) &&
-      variable.value.every((x) => Array.isArray(x) && indices(x));
+      variable.value.every(
+        (x) =>
+          Array.isArray(x) &&
+          (weighted
+            ? x.every(
+                (e) =>
+                  Array.isArray(e) &&
+                  e.length === 2 &&
+                  e.every((n) => typeof n === "number" && Number.isFinite(n)),
+              )
+            : indices(x)),
+      );
   const get = (name: string) =>
     arrays.find((v) => v.name === name)?.value as number[] | undefined;
   const rootIndex = root
     ? Number(scalars.find((v) => v.name === root)?.value ?? -1)
     : 0;
+  const values = Array.isArray(variable.value) ? variable.value : [];
+  const sourceIndex = source
+    ? Number(scalars.find((v) => v.name === source)?.value ?? -1)
+    : 0;
+  const targetIndex =
+    target !== ""
+      ? Number(target)
+      : Number(
+          scalars.find((v) => v.name === "target")?.value ??
+            Math.max(0, values.length - 1),
+        );
+  const path = parentPath(get(parent), sourceIndex, targetIndex, values.length),
+    allEdges = readGraph(values, weighted).edges;
+  const pathExists = path.nodes.every(
+    (node, i) =>
+      i === 0 ||
+      allEdges.some((e) => e.from === path.nodes[i - 1] && e.to === node),
+  );
+  const pathNodes = pathExists ? path.nodes : [];
   const options = arrays.map((v) => (
     <option key={v.id} value={v.name}>
       {v.name}
@@ -106,6 +161,46 @@ export function StructureInspector({
                   {options}
                 </select>
               </label>
+              <label>
+                Khoảng cách
+                <select
+                  aria-label="Mảng khoảng cách"
+                  value={distance}
+                  onChange={(e) => update({ distance: e.target.value })}
+                >
+                  <option value="">Không hiện khoảng cách</option>
+                  {options}
+                </select>
+              </label>
+              <label>
+                Biến nguồn
+                <select
+                  aria-label="Biến nguồn đồ thị"
+                  value={source}
+                  onChange={(e) => update({ source: e.target.value })}
+                >
+                  <option value="">Chỉ số 0</option>
+                  {scalars.map((v) => (
+                    <option key={v.id} value={v.name}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Đích xem đường
+                <select
+                  aria-label="Đích xem đường"
+                  value={String(targetIndex)}
+                  onChange={(e) => update({ target: e.target.value })}
+                >
+                  {values.slice(0, 20).map((_, i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           ) : (
             <div className="structure-bindings">
@@ -154,6 +249,9 @@ export function StructureInspector({
 
           <StructureDiagram
             key={mode}
+            weighted={weighted}
+            distance={get(distance)}
+            path={pathNodes}
             parent={get(parent)}
             activeEdges={
               step?.accesses.flatMap((a) => {
@@ -164,8 +262,19 @@ export function StructureInspector({
                 const u = Number(match[1]),
                   row = variable.value as number[][];
                 return Array.isArray(row[u]) &&
-                  Number.isInteger(row[u][a.index])
-                  ? [[u, row[u][a.index]] as [number, number]]
+                  Number.isInteger(
+                    weighted
+                      ? (row[u][a.index] as unknown as number[])?.[0]
+                      : row[u][a.index],
+                  )
+                  ? [
+                      [
+                        u,
+                        weighted
+                          ? (row[u][a.index] as unknown as number[])[0]
+                          : row[u][a.index],
+                      ] as [number, number],
+                    ]
                   : [];
               }) ?? []
             }
@@ -181,6 +290,18 @@ export function StructureInspector({
                 .map((a) => a.index) ?? []
             }
           />
+          {mode === "graph" && (
+            <p className="graph-path-summary" role="status">
+              {pathExists
+                ? path.message
+                : "Có cạnh cha không nằm trong danh sách kề."}
+              {pathNodes.length > 0 ? `: ${pathNodes.join(" → ")}` : ""}
+              {pathNodes.length > 0 &&
+              get(distance)?.[targetIndex] !== undefined
+                ? ` · Khoảng cách: ${get(distance)![targetIndex]}`
+                : ""}
+            </p>
+          )}
           <p className="panel-note">
             {mode === "graph"
               ? "Mỗi hàng là danh sách chỉ số nút kề; mũi tên phản ánh cạnh trong dữ liệu. Chọn biến visited để tô trạng thái thực thi."
@@ -205,6 +326,9 @@ function StructureDiagram({
   active,
   parent,
   activeEdges,
+  weighted = false,
+  distance,
+  path = [],
 }: {
   mode: Exclude<Mode, "data">;
   values: SnapshotValue[];
@@ -215,6 +339,9 @@ function StructureDiagram({
   active: number[];
   parent?: number[];
   activeEdges: [number, number][];
+  weighted?: boolean;
+  distance?: number[];
+  path?: number[];
 }) {
   const [zoom, setZoom] = useState(1),
     [pan, setPan] = useState({ x: 0, y: 0 }),
@@ -234,7 +361,7 @@ function StructureDiagram({
   } | null>(null);
   const n = Math.min(20, values.length),
     nodes: number[] = [],
-    edges: [number, number][] = [],
+    edges: [number, number, number?][] = [],
     positions = new Map<number, { x: number; y: number }>();
   let warning = "",
     width = 360,
@@ -242,6 +369,14 @@ function StructureDiagram({
   if (mode === "graph") {
     const radius = Math.max(110, n * 10.5);
     width = height = radius * 2 + 140;
+    const graph = readGraph(values, weighted);
+    warning = graph.warning;
+    edges.push(
+      ...graph.edges
+        .filter((e) => e.from < n && e.to < n)
+        .slice(0, 80)
+        .map((e) => [e.from, e.to, e.weight] as [number, number, number?]),
+    );
     for (let i = 0; i < n; i++) {
       nodes.push(i);
       positions.set(i, {
@@ -252,18 +387,6 @@ function StructureDiagram({
           height / 2 +
           radius * Math.sin((2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2),
       });
-      if (Array.isArray(values[i]))
-        for (const neighbor of values[i] as SnapshotValue[]) {
-          if (
-            typeof neighbor !== "number" ||
-            neighbor < 0 ||
-            neighbor >= values.length
-          ) {
-            warning = "Có chỉ số cạnh ngoài phạm vi.";
-            continue;
-          }
-          if (neighbor < n && edges.length < 80) edges.push([i, neighbor]);
-        }
     }
   } else if (!link || (mode === "tree" && !right)) {
     warning = "Chọn đủ mảng liên kết để xem hình.";
@@ -421,21 +544,64 @@ function StructureDiagram({
               <path d="M0,0 L0,6 L7,3 z" />
             </marker>
           </defs>
-          {edges.map(([a, b], i) => {
+          {edges.map(([a, b, w], i) => {
             const p = positions.get(a),
               q = positions.get(b);
+            const parallel =
+              weighted &&
+              a !== b &&
+              edges.some(
+                ([u, v], j) =>
+                  j !== i && ((u === a && v === b) || (u === b && v === a)),
+              );
+            const rank = edges
+              .slice(0, i)
+              .filter(([u, v]) => u === a && v === b).length;
+            const length = p && q ? Math.hypot(q.x - p.x, q.y - p.y) || 1 : 1;
+            const cx =
+              p && q
+                ? (p.x + q.x) / 2 - ((q.y - p.y) / length) * (22 + rank * 18)
+                : 0;
+            const cy =
+              p && q
+                ? (p.y + q.y) / 2 + ((q.x - p.x) / length) * (22 + rank * 18)
+                : 0;
             return p && q ? (
-              <path
-                key={i}
-                d={
-                  a === b
-                    ? `M${p.x - 16},${p.y - 16} C${p.x - 65},${p.y - 75} ${p.x + 65},${p.y - 75} ${p.x + 16},${p.y - 16}`
-                    : `M${p.x},${p.y} L${q.x},${q.y}`
-                }
-                className={`diagram-edge ${parent?.[b] === a ? "parent-edge" : ""} ${activeEdges.some(([u, v]) => u === a && v === b) ? "active-edge" : ""}`}
-                data-edge={`${a}-${b}`}
-                markerEnd={`url(#${a === b ? "loop" : "arrow"}-${markerId})`}
-              />
+              <g key={i}>
+                <path
+                  d={
+                    a === b
+                      ? `M${p.x - 16},${p.y - 16} C${p.x - 65},${p.y - 75} ${p.x + 65},${p.y - 75} ${p.x + 16},${p.y - 16}`
+                      : parallel
+                        ? `M${p.x},${p.y} Q${cx},${cy} ${q.x},${q.y}`
+                        : `M${p.x},${p.y} L${q.x},${q.y}`
+                  }
+                  className={`diagram-edge ${parent?.[b] === a ? "parent-edge" : ""} ${path.some((v, k) => k > 0 && v === b && path[k - 1] === a) && (w === undefined || !distance || distance[a] + w === distance[b]) ? "path-edge" : ""} ${activeEdges.some(([u, v]) => u === a && v === b) ? "active-edge" : ""}`}
+                  data-edge={`${a}-${b}`}
+                  markerEnd={`url(#${a === b ? "loop" : "arrow"}-${markerId})`}
+                />
+                {w !== undefined && (
+                  <text
+                    className="edge-weight"
+                    x={
+                      a === b
+                        ? p.x
+                        : parallel
+                          ? (p.x + 2 * cx + q.x) / 4 + 7
+                          : (p.x + q.x) / 2 + 7
+                    }
+                    y={
+                      a === b
+                        ? p.y - 55
+                        : parallel
+                          ? (p.y + 2 * cy + q.y) / 4 - 7
+                          : (p.y + q.y) / 2 - 7
+                    }
+                  >
+                    {w}
+                  </text>
+                )}
+              </g>
             ) : null;
           })}
           {nodes.map((i) => {
@@ -480,13 +646,18 @@ function StructureDiagram({
                   }));
                 }}
                 transform={`translate(${p.x},${p.y})`}
-                className={`diagram-node ${visited?.[i] ? "visited" : ""} ${active.includes(i) ? "active" : ""}`}
+                className={`diagram-node ${path.includes(i) ? "on-path" : ""} ${visited?.[i] ? "visited" : ""} ${active.includes(i) ? "active" : ""}`}
               >
                 <title>{`[${i}] = ${mode === "graph" ? JSON.stringify(values[i]) : text}`}</title>
                 <circle r="23" />
                 <text textAnchor="middle" dominantBaseline="central">
                   {text.length > 6 ? text.slice(0, 5) + "…" : text}
                 </text>
+                {mode === "graph" && distance?.[i] !== undefined && (
+                  <text className="node-index" y="39" textAnchor="middle">
+                    d={distance[i]}
+                  </text>
+                )}
                 {mode !== "graph" && (
                   <text className="node-index" y="39" textAnchor="middle">
                     [{i}]{i === root ? " · gốc" : ""}

@@ -96,7 +96,7 @@ test("bài tập, gợi ý, chấm ca chuẩn và tiến độ qua reload", asyn
     .getByRole("button", { name: "Chấm bài Tính tổng hai số" })
     .click();
   await expect(
-    dialog.getByRole("heading", { name: "Kết quả: 3/3 ca đã chạy đạt" }),
+    dialog.getByRole("heading", { name: "Kết quả: 8/8 ca đã chạy đạt" }),
   ).toBeVisible();
   await page.reload();
   dialog = await tools(page);

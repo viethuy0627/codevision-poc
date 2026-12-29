@@ -18,7 +18,8 @@ export type DataType =
   | "initializer"
   | "comparator"
   | "function"
-  | "istream";
+  | "istream"
+  | "ostream";
 export type Scalar = number | string | boolean | null;
 export type SnapshotValue = Scalar | SnapshotValue[];
 export interface Position {

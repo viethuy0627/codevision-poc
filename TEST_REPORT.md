@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Sửa ngữ nghĩa C++, khôi phục lỗi và cập nhật an toàn
+
+- **383** kiểm thử unit/integration; các ca stream mới khớp g++ C++17: cout/ternary/logical/arithmetic/shift, cin trong điều kiện/EOF, getline cập nhật cin. **29 bài mẫu + 68 trường hợp hợp lệ** đối chiếu stdout; thêm 7 chương trình mà cả preflight và g++ đều từ chối trước khi chạy. Lỗi trong nhánh chết/hàm chưa gọi không còn xuất output thành công.
+- **25 lời giải / 200 ca chuẩn** khớp g++ C++17. Mỗi bài có 3 ca cơ bản và 5 ca sinh input khác nhau từ seed cố định. Oracle độc lập dùng Floyd–Warshall, vét cạn hoặc thuật toán khác; kiểm tra seed ổn định và không trùng input.
+- **72 E2E** desktop/mobile Chromium trên production preview. Các ca mới giả lập lỗi localStorage và lỗi put IndexedDB sau khi chuẩn bị nhập: giữ nguyên đúng 20 ID lịch sử gốc và tất cả chuỗi localStorage trước nhập; journal tải được dưới dạng Backup JSON. Kiểm tra raw lịch sử/kho phục hồi sai schema, metadata vòng tham chiếu không làm hỏng export, Error Boundary vẫn xuất được raw, runtime chặn lỗi tĩnh và cout in đúng 1.
+- Kiểm tra service worker **thật** qua proxy test cục bộ thay đổi nội dung script: waiting → nhấn lưu → activate → controllerchange → reload và giữ draft. Tab thứ hai không tự reload. Unit bổ sung trường hợp hai lần cập nhật liên tiếp, activation timeout, save thất bại, save đang chờ và cập nhật từ tab khác. Test proxy chỉ dùng trong kiểm thử, không có backend trong ứng dụng.
+- Bàn đồ thị kiểm tra nguồn/đích và trọng số không âm, code Dijkstra thật, đường parent/dist từ snapshot, đổi đích xem hình, nhãn trọng số và body không tràn ngang. Đã xem ảnh desktop/mobile. Chưa benchmark thiết bị yếu hoặc kiểm thử Safari/iOS vật lý.
+- Lint/type-check/build và audit: **0 vulnerabilities**. Không thêm dependency, dịch vụ/API trả phí hoặc cấu hình hosting mới. Các ca AI UI/privacy vẫn nằm trong E2E; không tải lại weights GPU.
+- Giới hạn còn công khai: rollback đồng bộ khi lỗi có thể bắt được, không có atomic commit chung giữa localStorage/IDB khi máy tắt đột ngột; journal là fallback cục bộ và vẫn cần backup ngoài thiết bị. C++ tiếp tục là subset; preflight không thay compiler đầy đủ, cin độc lập đọc thiếu vẫn báo lỗi để học. Path đang chạy không được quảng cáo là shortest path cuối cùng. Cache chỉ giữ shell mới và một bản trước.
+
 ## Cập nhật độ bền dữ liệu và lộ trình 25 bài
 
 - **335/335** unit/integration pass. Đối chiếu stdout **28 bài mẫu + 59 trường hợp hợp lệ** với g++ C++17; thêm aliases, scope, promotion/short-circuit của ?:, bitwise 32/64 bit và con trỏ input getline/cin. Đây là kiểm chứng các ca cụ thể, không phải conformance toàn C++.

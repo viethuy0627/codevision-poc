@@ -57,3 +57,13 @@ Thêm adapter thực thi thật trả RunResult theo schema hiện tại, cùng 
 `workspace.ts` kiểm tra schema ngay khi đọc localStorage; mục lỗi bị chặn ghi và raw được cất qua `archive.ts`, chỉ đặt lại sau khi transaction phục hồi hoàn tất. `useDraftPersistence.ts` gắn revision/writer, đọc lại trước khi ghi và nghe storage event để phát hiện thay đổi từ tab khác. Đây là phát hiện xung đột cục bộ, không phải đồng bộ phân tán hoặc cam kết khóa giao dịch localStorage giữa hai tab ghi đúng cùng thời điểm. Lịch sử IndexedDB dùng transaction readwrite, dedupe bản liên tiếp, prune còn 20.
 
 `Modal.tsx` đặt nền inert, focus ban đầu, vòng Tab/Shift+Tab, Escape và trả focus. `view-settings.ts` nhớ binding của 20 biến theo scope/name/type, nằm trong backup. Graph highlight cạnh theo access thật và đường cha theo mảng được người học chọn; kéo hình không thay đổi dữ liệu C++.
+
+## Preflight, khôi phục và cập nhật an toàn
+
+Runtime gọi analyzeSource trước khi parse/execute; error chặn mọi side effect, warning của tính năng ngoài subset vẫn dẫn tới lỗi parser/runtime rõ ràng. Stream dùng Expr binary với type istream/ostream, không parse phần cout thành một biểu thức ưu tiên thấp giả. Output phát từng insertion; cin/getline dùng con trỏ input và trạng thái bool của stream.
+
+archive-schema.ts kiểm tra dữ liệu nhận từ IDB và backup. Reader cách ly bản sai kiểu bằng transaction lưu bản gốc trước khi xóa mục hỏng, rồi chỉ trả record đã kiểm tra cho React. Import giữ journal dạng Backup v1 trong recovery, chuẩn bị/validate trước, transaction revisions bao quanh callback đồng bộ ghi localStorage; nếu abort thì rollback các khóa gốc. Journal hỗ trợ phục hồi khi rollback bị trình duyệt từ chối hoặc bị gián đoạn. Đây chưa phải atomic commit xuyên API/chống hai tab ghi chính xác đồng thời.
+
+ErrorBoundary ở root có màn hình phục hồi và xuất raw localStorage; không tự xóa dữ liệu hay gửi log code ra server. SiteUpdates theo dõi waiting/controllerchange, chờ preserveCurrent trước khi nhắn CV_ACTIVATE_UPDATE, chỉ reload tab đã yêu cầu. App body inert trong giai đoạn lưu/kích hoạt. Service worker giữ cache shell mới + một cache trước và thử cache cũ cho asset có hash.
+
+lesson-cases.ts tạo 5 ca thêm/lesson từ PRNG seed cố định, oracle dùng cách độc lập (Floyd–Warshall cho graph, vét cạn LIS/balo/topo, BFS đổi xu). CI đối chiếu toàn bộ 200 ca với g++. GraphLab sinh code/đầu vào, không chạy Dijkstra bằng JavaScript để thay trace; graph-model chỉ kiểm tra cạnh và truy đường parent.

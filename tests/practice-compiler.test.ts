@@ -9,7 +9,7 @@ import { normalizeOutput } from "../src/workspace";
 const available =
   spawnSync("g++", ["--version"], { timeout: 5000 }).status === 0;
 it.skipIf(!available)(
-  "đối chiếu 25 lời giải và 75 ca chuẩn với C++17",
+  "đối chiếu 25 lời giải và 200 ca chuẩn với C++17",
   () => {
     const dir = mkdtempSync(path.join(tmpdir(), "codevision-lessons-"));
     try {

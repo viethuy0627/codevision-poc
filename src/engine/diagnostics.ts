@@ -199,7 +199,12 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         report(p, `Không thể gán ${value.type} cho ${target}.`);
       return;
     }
-    if (value.type === "void" || value.type === "istream")
+    if (value.type === "istream" || value.type === "ostream")
+      report(
+        p,
+        "Không thể sao chép/gán luồng cin/cout; dùng trực tiếp trong nhập/xuất hoặc điều kiện.",
+      );
+    else if (value.type === "void")
       report(p, "Không thể dùng giá trị trả về của hàm void ở đây.");
     else if (["iterator", "function", "comparator"].includes(target)) {
       if (value.type !== target)
@@ -298,6 +303,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         return construct(e.type, e.args.map(expression), e.args, e);
       case "name": {
         if (["cin", "std::cin"].includes(e.name)) return { type: "istream" };
+        if (["cout", "std::cout"].includes(e.name)) return { type: "ostream" };
         if (e.name === "endl" || e.name === "std::endl")
           return { type: "string" };
         if (["INT_MAX", "INT_MIN", "LLONG_MAX", "LLONG_MIN"].includes(e.name))
@@ -448,7 +454,8 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           value &&
           (value.array ||
             containerKind(value.type) ||
-            ["string", "void", "function", "comparator"].includes(value.type))
+            ["string", "void", "function", "comparator"].includes(value.type) ||
+            (["istream", "ostream"].includes(value.type) && e.op !== "!"))
         )
           report(e, "Toán tử này cần giá trị số, char, bool hoặc iterator.");
         return value
@@ -495,6 +502,56 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             "<<=",
             ">>=",
           ].includes(e.op);
+        if (a?.type === "ostream" && e.op === "<<") {
+          if (
+            b &&
+            (b.array ||
+              compound(b.type) ||
+              [
+                "void",
+                "istream",
+                "ostream",
+                "iterator",
+                "comparator",
+                "function",
+                "initializer",
+              ].includes(b.type))
+          )
+            report(
+              e.right,
+              "cout cần giá trị đơn, không nhận void hoặc toàn bộ mảng/container, luồng hoặc iterator.",
+            );
+          return { type: "ostream" };
+        }
+        if (a?.type === "istream" && e.op === ">>") {
+          lvalue(e.right, b);
+          if (
+            b &&
+            (b.array ||
+              compound(b.type) ||
+              [
+                "void",
+                "istream",
+                "ostream",
+                "iterator",
+                "function",
+                "comparator",
+                "initializer",
+              ].includes(b.type))
+          )
+            report(e.right, "cin cần biến hoặc phần tử cụ thể có thể ghi.");
+          return { type: "istream" };
+        }
+        if (
+          a &&
+          b &&
+          [a.type, b.type].some((t) => ["istream", "ostream"].includes(t)) &&
+          !["&&", "||"].includes(e.op)
+        )
+          report(
+            e,
+            "Luồng cin/cout chỉ hỗ trợ nhập/xuất và chuyển bool trong điều kiện.",
+          );
         if (
           ["&", "|", "^", "<<", ">>", "&=", "|=", "^=", "<<=", ">>="].includes(
             e.op,

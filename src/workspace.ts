@@ -1,11 +1,11 @@
 import {
   keepRecovery,
-  keepRevision,
   revisionHistory,
   recoveryHistory,
-  importRevisions,
+  restoreWithHistory,
   type Revision,
 } from "./archive";
+import { isRevision } from "./archive-schema";
 export interface TestCase {
   id: string;
   name: string;
@@ -262,6 +262,9 @@ export function validateBackup(raw: unknown): Backup {
           !["data", "graph", "list", "tree"].includes(String(v.mode)) ||
           ["link", "right", "root", "visited", "parent"].some(
             (k) => !bounded(v[k], 100),
+          ) ||
+          ["distance", "source", "target"].some(
+            (k) => v[k] !== undefined && !bounded(v[k], 100),
           ),
       )
     )
@@ -361,25 +364,42 @@ export async function importWorkspace(raw: unknown) {
     if (
       !Array.isArray(raw.history) ||
       raw.history.length > 20 ||
-      raw.history.some(
-        (r) =>
-          !record(r) ||
-          !bounded(r.code, 1000000) ||
-          !bounded(r.input, 1000000) ||
-          !bounded(r.example, 80) ||
-          !bounded(r.reason, 200) ||
-          !bounded(r.id, 100) ||
-          typeof r.createdAt !== "number" ||
-          !Number.isFinite(r.createdAt),
-      )
+      raw.history.some((r) => !isRevision(r))
     )
       throw Error("Lịch sử trong bản sao lưu không hợp lệ.");
     history = raw.history as unknown as Revision[];
   }
-  if (history.length) await importRevisions(history);
-  const current = readLocal<Draft | null>("cv-draft", null);
-  if (current)
-    await keepRevision(current, "Trước khi khôi phục").catch(() => {});
-  restoreBackup(backup);
+  if (getStorageIssues().length)
+    throw Error(
+      "Hãy cất/đặt lại mục dữ liệu lỗi trong Phục hồi trước khi nhập bản sao lưu.",
+    );
+  const oldHistory = await revisionHistory();
+  const before = Object.fromEntries(
+    storageKeys.map((k) => [k, localStorage.getItem(k)]),
+  );
+  const current = readLocal<Draft | null>("cv-draft", null),
+    snapshot = { ...makeBackup(), history: oldHistory };
+  if (getStorageIssues().length)
+    throw Error("Dữ liệu hiện tại cần phục hồi trước khi nhập bản sao lưu.");
+  await keepRecovery({
+    key: "workspace-before-import",
+    raw: JSON.stringify(snapshot),
+    reason:
+      "Bản sao trước khi nhập JSON; dùng khi quá trình khôi phục bị gián đoạn.",
+  });
+  const rollback = () => {
+    const changed = storageKeys.filter(
+      (k) => localStorage.getItem(k) !== before[k],
+    );
+    for (const k of changed) localStorage.removeItem(k);
+    for (const k of changed)
+      if (before[k] !== null) localStorage.setItem(k, before[k]!);
+  };
+  await restoreWithHistory(
+    history,
+    current,
+    () => restoreBackup(backup),
+    rollback,
+  );
 }
 export { revisionHistory, recoveryHistory };

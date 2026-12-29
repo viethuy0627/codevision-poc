@@ -100,7 +100,7 @@ describe("DSA execution and static checks", () => {
     ["long long n=9223372036854775807LL;n++;", "Tràn số"],
     ["vector<bool> v={true};bool& x=v[0];", "proxy"],
     ["vector<int> v={1};for(int x:v)v.push_back(x);", "mất hiệu lực"],
-    ["int x;int& y=3;", "lvalue"],
+    ["int x;int& y=3;", "Vế trái"],
     ["stack<int> s={1,2};", "rỗng"],
     ["const int n;", "khởi tạo"],
   ];

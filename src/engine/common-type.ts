@@ -16,6 +16,7 @@ export function commonType(a: DataType, b: DataType): DataType | undefined {
     ![
       "void",
       "istream",
+      "ostream",
       "initializer",
       "function",
       "iterator",

@@ -107,7 +107,7 @@ Nối string/string hoặc string/char, so sánh, nhập/xuất; `s[i]`, `at`, `
 
 ## Lỗi, giới hạn và khác biệt
 
-Editor phân tích AST trong Worker riêng, không chạy code để kiểm tra: báo cú pháp đầu tiên, scope/tên biến-hàm, số đối số, API không tồn tại, const và một số lỗi kiểu/tham chiếu. Đây chưa phải clangd; khởi tạo, mọi phép chuyển kiểu, lifetime và lỗi phụ thuộc dữ liệu chưa được kiểm tra tĩnh toàn bộ. Runtime vẫn kiểm tra uninitialized, tràn số, chia 0, phạm vi chỉ số, container rỗng và iterator mất hiệu lực.
+Editor phân tích AST trong Worker riêng, không chạy code để kiểm tra. Runtime thực hiện cùng preflight trước khi phát sinh bước đầu tiên; lỗi tĩnh ở nhánh chết/hàm chưa gọi cũng chặn chạy. Bộ kiểm tra hỗ trợ: báo cú pháp đầu tiên, scope/tên biến-hàm, số đối số, API không tồn tại, const và một số lỗi kiểu/tham chiếu. Đây chưa phải clangd; khởi tạo, mọi phép chuyển kiểu, lifetime và lỗi phụ thuộc dữ liệu chưa được kiểm tra tĩnh toàn bộ. Runtime vẫn kiểm tra uninitialized, tràn số, chia 0, phạm vi chỉ số, container rỗng và iterator mất hiệu lực.
 
 Chưa hỗ trợ unordered_map/deque, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
 
@@ -119,4 +119,10 @@ Chưa hỗ trợ unordered_map/deque, struct/class, template tùy ý, pointer t�
 
 ## Bài học
 
-28 bài có input/output, chủ đề, độ khó và khái niệm. 12 bài mới: vector động/nhập liệu, sort + unique, prefix sum 64 bit, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và vector qua tham chiếu. BFS cũ dùng ma trận phẳng O(V²); BFS danh sách kề mới dùng vector lồng nhau, O(V+E) và có hình Graph. Linked List và BST có bài mẫu liên kết bằng chỉ số, chưa dùng pointer C++. Mỗi lần sửa code/dữ liệu đều tạo lại trace từ AST thật.
+29 bài có input/output, chủ đề, độ khó và khái niệm. 12 bài mới: vector động/nhập liệu, sort + unique, prefix sum 64 bit, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và vector qua tham chiếu. BFS cũ dùng ma trận phẳng O(V²); BFS danh sách kề mới dùng vector lồng nhau, O(V+E) và có hình Graph. Linked List và BST có bài mẫu liên kết bằng chỉ số, chưa dùng pointer C++. Mỗi lần sửa code/dữ liệu đều tạo lại trace từ AST thật.
+
+## Stream và độ ưu tiên
+
+cin/cout là biểu thức stream trong AST; << và >> giữ độ ưu tiên/associativity như toán tử dịch của C++17. `cout << true ? 4 : 9;` in 1, còn `cout << (true ? 4 : 9);` in 4. Biểu thức xuất như `cout << (a < b)` cần ngoặc theo C++. Mỗi lần chèn/xuất là một sự kiện trace, nên số bước có thể tăng so với bản cũ.
+
+Có `if(cin >> x)` / `while(cin >> x)` và stream trong điều kiện/!/&&/||. Hết input đặt cin false và kết thúc vòng đọc; getline cũng cập nhật trạng thái cin. Đọc thiếu dữ liệu trong câu lệnh cin độc lập vẫn báo lỗi rõ như tiện ích học tập; chưa mô phỏng đầy đủ failbit/eofbit/clear/ignore, numeric prefix parsing, exception hoặc định dạng iostream. Không sao chép/gán luồng.

@@ -1,7 +1,21 @@
 import type { Example } from "./examples";
+import { dijkstraCode, graphInput } from "./graph-lab";
 const wrap = (body: string) =>
   `#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n${body}\n    return 0;\n}`;
 export const advancedExamples: Example[] = [
+  {
+    id: "dijkstra-graph",
+    name: "Dijkstra · đường đi có trọng số",
+    category: "Đồ thị",
+    difficulty: "Trung bình",
+    description:
+      "Chạy min heap C++ với nguồn/đích, parent/dist và hình có trọng số. Dùng Bàn học → Đồ thị có trọng số để tự nhập cạnh.",
+    concepts: "Dijkstra · pair min heap · parent · dist · weighted graph",
+    input: graphInput(5, 0, 4, "0 1 8\n0 2 2\n2 1 1\n1 3 4\n3 4 1\n2 4 20"),
+    expected: "8\n0 2 1 3 4 ",
+    complexity: "O((V+E) log V) với min heap; chỉ dùng trọng số không âm.",
+    code: dijkstraCode,
+  },
   {
     id: "graph-list",
     name: "BFS · danh sách kề",

@@ -137,7 +137,7 @@ describe("chẩn đoán và giới hạn an toàn", () => {
     ["int x; cin>>x;", "số hợp lệ", "abc"],
     ["bool x; cin>>x;", "0 hoặc 1", "3"],
     ["break;", "vòng lặp"],
-    ["int x=1; int x=2;", "đã có"],
+    ["int x=1; int x=2;", "đã được khai báo"],
     ['fetch("https://example.com");', "chưa được"],
     ["cout<<document;", "chưa được"],
     ["cout<<__proto__;", "chưa được"],

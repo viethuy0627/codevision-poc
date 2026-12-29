@@ -1,3 +1,4 @@
+import { analyzeSource } from "./diagnostics";
 import { commonType, integralType } from "./common-type";
 import { Parser } from "./parser";
 import { TraceRecorder } from "./trace";
@@ -104,10 +105,20 @@ export class Runtime {
   private started = 0;
   private input = "";
   private inputIndex = 0;
+  private inputGood = true;
   private current: Position = { line: 1, column: 1 };
   execute(code: string, input = ""): RunResult {
     this.started = performance.now();
     try {
+      const diagnostic = analyzeSource(code).find(
+        (d) => d.severity === "error",
+      );
+      if (diagnostic)
+        throw new CodeError(
+          diagnostic.message,
+          diagnostic.line,
+          diagnostic.column,
+        );
       const program = new Parser(code).parse();
       this.functions = program.functions;
       this.input = input.replace(/\r\n/g, "\n");
@@ -396,8 +407,13 @@ export class Runtime {
   }
   private cast(value: RV, type: DataType): Value {
     value = this.unpack(value);
-    if (value.type === "istream" || type === "istream")
-      this.fail("Kết quả getline chỉ dùng trực tiếp hoặc trong điều kiện.");
+    if (
+      ["istream", "ostream"].includes(value.type) ||
+      ["istream", "ostream"].includes(type)
+    )
+      this.fail(
+        "Luồng cin/cout chỉ dùng trực tiếp trong nhập/xuất hoặc điều kiện, không sao chép/gán.",
+      );
     if (compound(type)) {
       if (!Array.isArray(value.value))
         this.fail(`Cần dữ liệu container cho ${type}.`);
@@ -507,6 +523,7 @@ export class Runtime {
       Array.isArray(r.value) ||
       r.value === null ||
       r.type === "void" ||
+      r.type === "ostream" ||
       r.type === "string" ||
       ["istream", "iterator", "function", "comparator", "initializer"].includes(
         r.type,
@@ -516,7 +533,9 @@ export class Runtime {
     return r.type === "char" ? String(r.value).charCodeAt(0) : Number(r.value);
   }
   private truth(r: RV) {
-    return r.type === "istream" ? Boolean(r.value) : this.numeric(r) !== 0;
+    return ["istream", "ostream"].includes(r.type)
+      ? Boolean(r.value)
+      : this.numeric(r) !== 0;
   }
   private ref(e: Expr): Ref {
     this.guard(e);
@@ -880,6 +899,10 @@ export class Runtime {
           type: e.type,
         };
       case "name":
+        if (["cout", "std::cout"].includes(e.name))
+          return { type: "ostream", value: true };
+        if (["cin", "std::cin"].includes(e.name))
+          return { type: "istream", value: this.inputGood };
         if (this.findCell(e.name)) return this.read(this.ref(e));
         if (e.name === "endl" || e.name === "std::endl")
           return { value: "\n", type: "string" };
@@ -1002,6 +1025,14 @@ export class Runtime {
             type: "bool",
             value: this.truth(a) || this.truth(this.eval(e.right)),
           };
+        if (a.type === "ostream" && e.op === "<<") {
+          this.writeStream(this.eval(e.right), e);
+          return a;
+        }
+        if (a.type === "istream" && e.op === ">>") {
+          if (this.inputGood) this.readStream(e.right);
+          return { type: "istream", value: this.inputGood };
+        }
         return this.binary(e.op, a, this.eval(e.right));
       }
       case "call": {
@@ -1141,7 +1172,11 @@ export class Runtime {
     const result = this.truth(this.eval(e));
     const names = new Set<string>();
     const walk = (x: Expr) => {
-      if (x.kind === "name" && x.name !== "endl") names.add(x.name);
+      if (
+        x.kind === "name" &&
+        !["endl", "cout", "cin"].includes(x.name.replace(/^std::/, ""))
+      )
+        names.add(x.name);
       if (x.kind === "conditional") {
         walk(x.test);
         walk(x.yes);
@@ -1394,6 +1429,12 @@ export class Runtime {
       }
       case "expr": {
         const value = this.eval(s.expr);
+        if (value.type === "istream" && !value.value)
+          this.fail(
+            "Thiếu dữ liệu đầu vào. Điền đủ giá trị trong ô stdin rồi chạy lại.",
+            s,
+          );
+        if (["istream", "ostream"].includes(value.type)) return;
         this.emit(
           s,
           "expression",
@@ -1472,88 +1513,88 @@ export class Runtime {
             : "Bỏ qua phần còn lại của lượt lặp này.",
         );
         throw new Signal(s.kind);
-      case "output": {
-        const text = s.values
-          .map((e) => {
-            const v = this.eval(e);
-            if (
-              ["void", "istream"].includes(v.type) ||
-              Array.isArray(v.value) ||
-              ["iterator", "function", "comparator"].includes(v.type)
-            )
-              this.fail(
-                "Không thể xuất void, toàn bộ mảng/container hoặc iterator.",
-                e,
-              );
-            return v.type === "bool"
-              ? v.value
-                ? "1"
-                : "0"
-              : typeof v.value === "number" && !Number.isInteger(v.value)
-                ? Number(v.value.toPrecision(6)).toString()
-                : String(v.value);
-          })
-          .join("");
-        this.output += text;
-        if (this.output.length > 10000)
-          this.fail("Output vượt giới hạn 10.000 ký tự.", s);
-        this.emit(s, "output", `Xuất ra console: ${JSON.stringify(text)}.`);
+      case "output":
+        for (const e of s.values) this.writeStream(this.eval(e), e);
         return;
-      }
-      case "input": {
-        const messages: string[] = [];
+      case "input":
         for (const e of s.targets) {
-          const ref = this.ref(e),
-            token = this.nextToken();
-          if (token === undefined)
-            this.fail(
-              "Thiếu dữ liệu đầu vào. Điền đủ giá trị trong ô stdin rồi chạy lại.",
-              e,
-            );
-          const r = this.validate(ref),
-            type =
-              r.index === undefined ? r.cell.type : this.slot(r.cell, r.index);
-          if (Array.isArray(r.cell.value) && r.index === undefined)
-            this.fail(
-              "cin cần phần tử cụ thể, không nhập toàn bộ container.",
-              e,
-            );
-          let value: Atom = token;
-          if (type === "char") {
-            value = token[0];
-            if (token.length > 1) {
-              this.inputIndex -= token.length - 1;
-            }
-          } else if (type === "long long" || type === "size_t") {
-            if (!/^[+-]?\d+$/.test(token))
-              this.fail("Input số nguyên 64 bit không hợp lệ.", e);
-            value = BigInt(token);
-          } else if (type !== "string") {
-            if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(token))
-              this.fail(`Input “${token}” không phải số hợp lệ.`, e);
-            value = Number(token);
-            if (type === "int" && !Number.isInteger(value))
-              this.fail("Input int phải là số nguyên.", e);
-            if (type === "bool" && value !== 0 && value !== 1)
-              this.fail("Input bool chỉ nhận 0 hoặc 1.", e);
-          }
-          this.write(ref, {
-            type:
-              type === "string"
-                ? "string"
-                : type === "char"
-                  ? "char"
-                  : type === "long long" || type === "size_t"
-                    ? type
-                    : "double",
-            value,
-          });
-          messages.push(`${this.label(e)} = ${value}`);
+          this.readStream(e);
+          if (!this.inputGood) this.fail("Thiếu dữ liệu đầu vào.", e);
         }
-        this.emit(s, "input", `Đọc dữ liệu đầu vào: ${messages.join("; ")}.`);
         return;
-      }
     }
+  }
+  private writeStream(v: RV, pos: Position) {
+    if (
+      [
+        "void",
+        "istream",
+        "ostream",
+        "iterator",
+        "function",
+        "comparator",
+        "initializer",
+      ].includes(v.type) ||
+      Array.isArray(v.value)
+    )
+      this.fail(
+        "Không thể xuất void, toàn bộ mảng/container, luồng hoặc iterator.",
+        pos,
+      );
+    const text =
+      v.type === "bool"
+        ? v.value
+          ? "1"
+          : "0"
+        : typeof v.value === "number" && !Number.isInteger(v.value)
+          ? Number(v.value.toPrecision(6)).toString()
+          : String(v.value);
+    this.output += text;
+    if (this.output.length > 10000)
+      this.fail("Output vượt giới hạn 10.000 ký tự.", pos);
+    this.emit(pos, "output", `Xuất ra console: ${JSON.stringify(text)}.`);
+  }
+  private readStream(e: Expr) {
+    const ref = this.ref(e),
+      token = this.nextToken();
+    if (token === undefined) {
+      this.inputGood = false;
+      this.emit(e, "input", "Đã hết dữ liệu đầu vào; trạng thái cin là false.");
+      return;
+    }
+    const r = this.validate(ref),
+      type = r.index === undefined ? r.cell.type : this.slot(r.cell, r.index);
+    if (Array.isArray(r.cell.value) && r.index === undefined)
+      this.fail("cin cần phần tử cụ thể, không nhập toàn bộ container.", e);
+    let value: Atom = token;
+    if (type === "char") {
+      value = token[0];
+      this.inputIndex -= token.length - 1;
+    } else if (type === "long long" || type === "size_t") {
+      if (!/^[+-]?\d+$/.test(token))
+        this.fail("Input số nguyên 64 bit không hợp lệ.", e);
+      value = BigInt(token);
+    } else if (type !== "string") {
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(token))
+        this.fail(`Input “${token}” không phải số hợp lệ.`, e);
+      value = Number(token);
+      if (type === "int" && !Number.isInteger(value))
+        this.fail("Input int phải là số nguyên.", e);
+      if (type === "bool" && value !== 0 && value !== 1)
+        this.fail("Input bool chỉ nhận 0 hoặc 1.", e);
+    }
+    this.write(ref, {
+      type:
+        type === "string"
+          ? "string"
+          : type === "char"
+            ? "char"
+            : type === "long long" || type === "size_t"
+              ? type
+              : "double",
+      value,
+    });
+    this.emit(e, "input", `Đọc dữ liệu đầu vào: ${this.label(e)} = ${value}.`);
   }
   private nextToken() {
     while (
@@ -1598,6 +1639,7 @@ export class Runtime {
       value: this.input.slice(start, found ? end : this.input.length),
     });
     const ok = found || start < this.input.length;
+    this.inputGood = ok;
     this.emit(
       e,
       "input",
@@ -1653,6 +1695,8 @@ export class Runtime {
       case "construct":
         return e.type;
       case "name": {
+        if (["cout", "std::cout"].includes(e.name)) return "ostream";
+        if (["cin", "std::cin"].includes(e.name)) return "istream";
         if (["INT_MAX", "INT_MIN"].includes(e.name)) return "int";
         if (["LLONG_MAX", "LLONG_MIN"].includes(e.name)) return "long long";
         return this.lookup(e.name).type;
@@ -1683,6 +1727,11 @@ export class Runtime {
           return a;
         if (["==", "!=", "<", ">", "<=", ">=", "&&", "||"].includes(e.op))
           return "bool";
+        if (
+          (a === "ostream" && e.op === "<<") ||
+          (a === "istream" && e.op === ">>")
+        )
+          return a;
         if (["<<", ">>"].includes(e.op))
           return ["long long", "size_t"].includes(a) ? a : "int";
         const type = commonType(a, b);

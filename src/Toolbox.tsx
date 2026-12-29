@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { runCode } from "./run-client";
+import { GraphLab } from "./GraphLab";
 import {
   RecoveryPanel,
   HistoryPanel,
@@ -29,7 +30,7 @@ interface CaseResult {
   error?: string;
   steps: number;
 }
-type Tab = "tests" | "lessons" | "compare" | "backup";
+type Tab = "tests" | "lessons" | "compare" | "graph" | "backup";
 export function Toolbox({
   code,
   input,
@@ -153,6 +154,7 @@ export function Toolbox({
             ["tests", "Bộ test case"],
             ["lessons", "Lộ trình bài tập"],
             ["compare", "So sánh thuật toán"],
+            ["graph", "Đồ thị có trọng số"],
             ["backup", "Sao lưu & duy trì"],
           ] as [Tab, string][]
         ).map(([id, name]) => (
@@ -471,6 +473,7 @@ export function Toolbox({
         </div>
       )}
       {tab === "compare" && <Comparison onLoad={onLoad} />}
+      {tab === "graph" && <GraphLab onLoad={onLoad} />}
       {tab === "backup" && (
         <div className="backup-content">
           <RecoveryPanel />

@@ -1,5 +1,32 @@
 export const languageCases: [string, string, string?][] = [
   [
+    "getline updates cin status",
+    "string s;while(getline(cin,s)){}if(cin)cout<<1;else cout<<0;",
+    "a\nb\n",
+  ],
+  ["cout ternary precedence", "cout << true ? 4 : 9;"],
+  ["cout false ternary still writes condition", "cout << false ? 4 : 9;"],
+  [
+    "cout arithmetic shift and parenthesized ternary",
+    "int n=3;cout<<n+2<<' '<<(1<<n)<<' '<<(n>2?4:9);",
+  ],
+  [
+    "cout logical and relational precedence",
+    "int n=3;cout<<n+2 && false;cout<<(n<4);",
+  ],
+  ["stream condition and nesting", "int n=2;if(cout<<n)cout<<(cout<<3?4:5);"],
+  [
+    "cin condition eof",
+    "int n,total=0;while(cin>>n)total+=n;cout<<total;",
+    "2 3 -4",
+  ],
+  [
+    "cin chained condition",
+    "int a,b;while(cin>>a>>b)cout<<(a+b)<<' ';",
+    "1 2 3 4",
+  ],
+  ["cin conditional precedence", "int n;cin>>n ? 4 : 9;cout<<n;", "7"],
+  [
     "conditional char arithmetic",
     `char a='a',b='b';cout<<(true?a+b:'c')<<" "<<(true?~a:'c')<<" "<<(false?++a:b);`,
   ],
