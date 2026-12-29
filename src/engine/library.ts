@@ -1,4 +1,4 @@
-import type { ContainerKind, DataType, ScalarType } from "./types";
+import type { ContainerKind, DataType } from "./types";
 export const SCALAR_TYPES = new Set([
   "int",
   "long",
@@ -16,14 +16,41 @@ export const CONTAINERS = new Set<ContainerKind>([
   "stack",
   "queue",
   "priority_queue",
+  "map",
+  "set",
 ]);
 export function containerKind(type: DataType): ContainerKind | undefined {
   return [...CONTAINERS].find((k) => type.startsWith(k + "<"));
 }
-export function elementType(type: DataType): ScalarType {
-  return (
-    containerKind(type) ? type.slice(type.indexOf("<") + 1, -1) : type
-  ) as ScalarType;
+export function templateArgs(type: string): DataType[] {
+  const body = type.slice(type.indexOf("<") + 1, -1);
+  const args: DataType[] = [];
+  let depth = 0,
+    start = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "<") depth++;
+    if (body[i] === ">") depth--;
+    if (body[i] === "," && depth === 0) {
+      args.push(body.slice(start, i).trim() as DataType);
+      start = i + 1;
+    }
+  }
+  args.push(body.slice(start).trim() as DataType);
+  return args;
+}
+export function isPair(type: string) {
+  return type.startsWith("pair<");
+}
+export function compound(type: DataType) {
+  return !!containerKind(type) || isPair(type);
+}
+export function heapIsMin(type: string) {
+  return type.startsWith("priority_queue<") && /,greater</.test(type);
+}
+export function elementType(type: DataType): DataType {
+  if (containerKind(type) === "map")
+    return `pair<${templateArgs(type).join(",")}>`;
+  return compound(type) ? templateArgs(type)[0] : type;
 }
 export const STANDARD_HEADERS = [
   "iostream",
@@ -39,6 +66,8 @@ export const STANDARD_HEADERS = [
   "cstddef",
   "climits",
   "bits/stdc++.h",
+  "map",
+  "set",
 ];
 export const BUILTINS = new Set([
   "swap",
@@ -69,11 +98,20 @@ export const BUILTINS = new Set([
   "pow",
   "gcd",
   "lcm",
+  "make_pair",
 ]);
 export interface MethodSpec {
   min: number;
   max: number;
-  result: "void" | "element" | "size_t" | "bool" | "iterator" | "string";
+  result:
+    | "void"
+    | "element"
+    | "size_t"
+    | "bool"
+    | "iterator"
+    | "string"
+    | "insert-result"
+    | "int";
   mutates?: boolean;
   writable?: boolean;
 }
@@ -104,6 +142,21 @@ export function methodSpec(
 ): MethodSpec | undefined {
   const kind = containerKind(type);
   if (kind === "vector") return vector[name];
+  if (kind === "map" || kind === "set") {
+    if (common[name]) return common[name];
+    if (name === "clear") return vector.clear;
+    if (name === "begin" || name === "end") return vector[name];
+    if (["find", "lower_bound", "upper_bound"].includes(name))
+      return { min: 1, max: 1, result: "iterator" };
+    if (name === "count") return { min: 1, max: 1, result: "size_t" };
+    if (name === "erase")
+      return { min: 1, max: 1, result: "size_t", mutates: true };
+    if (name === "insert")
+      return { min: 1, max: 1, result: "insert-result", mutates: true };
+    if (kind === "map" && name === "at")
+      return { min: 1, max: 1, result: "element", writable: true };
+    return;
+  }
   if (kind) {
     if (common[name]) return common[name];
     if (name === "push")

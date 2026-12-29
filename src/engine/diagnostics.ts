@@ -8,7 +8,15 @@ import {
   type Position,
   type Stmt,
 } from "./types";
-import { BUILTINS, containerKind, elementType, methodSpec } from "./library";
+import {
+  BUILTINS,
+  containerKind,
+  elementType,
+  methodSpec,
+  compound,
+  isPair,
+  templateArgs,
+} from "./library";
 export interface SourceDiagnostic extends Position {
   from: number;
   to: number;
@@ -24,6 +32,7 @@ interface Info {
   fn?: string;
   items?: Info[];
   proxy?: boolean;
+  readonlyFirst?: boolean;
 }
 const unsupported = new Set([
   "struct",
@@ -150,7 +159,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
   };
   const sequence = (info: Info) =>
     info.array ||
-    containerKind(info.type) === "vector" ||
+    ["vector", "map", "set"].includes(containerKind(info.type) ?? "") ||
     info.type === "string";
   const element = (info: Info): DataType =>
     info.type === "string" ? "char" : elementType(info.type);
@@ -164,15 +173,25 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
       report(p, "Không thể dùng toàn bộ mảng như một giá trị đơn.");
       return;
     }
-    if (containerKind(target)) {
+    if (compound(target)) {
       if (value.type === "initializer") {
-        if (containerKind(target) !== "vector" && value.items?.length)
+        if (
+          !["vector", "set", "map"].includes(containerKind(target) ?? "") &&
+          !isPair(target) &&
+          value.items?.length
+        )
           report(
             p,
             "stack, queue và priority_queue hiện hỗ trợ khởi tạo rỗng.",
           );
-        value.items?.forEach((item) =>
-          compatible(elementType(target), item, p),
+        value.items?.forEach((item, i) =>
+          compatible(
+            isPair(target)
+              ? (templateArgs(target)[i] ?? "void")
+              : elementType(target),
+            item,
+            p,
+          ),
         );
         return;
       }
@@ -198,6 +217,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
     if (
       e.kind !== "name" &&
       e.kind !== "index" &&
+      e.kind !== "member" &&
       !(e.kind === "unary" && e.op === "*") &&
       !(e.kind === "method" && ["front", "back", "top", "at"].includes(e.name))
     )
@@ -225,6 +245,18 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
     p: Position,
   ): Info {
     const kind = containerKind(type);
+    if (isPair(type)) {
+      if (
+        args.length !== 0 &&
+        args.length !== 2 &&
+        !(args.length === 1 && args[0]?.type === type)
+      )
+        report(p, "pair cần 2 đối số hoặc bản sao.");
+      args.forEach((v, i) =>
+        compatible(templateArgs(type)[i] ?? type, v, expressions[i] ?? p),
+      );
+      return { type };
+    }
     if (!kind) {
       arity(type, args, 1, 1, p);
       compatible(type, args[0], expressions[0] ?? p);
@@ -275,9 +307,35 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         report(e, `Biến “${e.name}” chưa được khai báo.`, "error", e.name);
         return;
       }
+      case "member": {
+        const target = expression(e.target);
+        if (!target) return;
+        if (!isPair(target.type) || !["first", "second"].includes(e.name)) {
+          report(e, "Cần first/second của pair.", "error", e.name);
+          return;
+        }
+        return {
+          ...(target.items?.[e.name === "first" ? 0 : 1] ?? {
+            type: templateArgs(target.type)[e.name === "first" ? 0 : 1],
+          }),
+          readonly:
+            target.readonly ||
+            target.items?.[e.name === "first" ? 0 : 1]?.readonly ||
+            (e.name === "first" && target.readonlyFirst),
+        };
+      }
       case "index": {
         const target = expression(e.target),
           index = expression(e.index);
+        if (target && containerKind(target.type) === "map") {
+          if (target.readonly) report(e, "Map const cần at(), không dùng [].");
+          return {
+            type: templateArgs(target.type)[1],
+            readonly: target.readonly,
+          };
+        }
+        if (target && containerKind(target.type) === "set")
+          report(e, "set không có toán tử [].");
         if (target && !sequence(target))
           report(e, "Chỉ có thể dùng [] với mảng, vector hoặc string.");
         if (
@@ -329,14 +387,34 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         if (["push", "push_back"].includes(e.name))
           compatible(element(target), args[0], e.args[0] ?? e);
         if (e.name === "insert")
-          compatible(element(target), args[1], e.args[1] ?? e);
+          compatible(
+            element(target),
+            args[containerKind(target.type) === "vector" ? 1 : 0],
+            e.args[containerKind(target.type) === "vector" ? 1 : 0] ?? e,
+          );
+        if (spec.result === "insert-result")
+          return {
+            type: "pair<iterator,bool>",
+            items: [
+              {
+                type: "iterator",
+                element: element(target),
+                readonly: containerKind(target.type) === "set",
+                readonlyFirst: containerKind(target.type) === "map",
+              },
+              { type: "bool" },
+            ],
+          };
         if (e.name === "resize" && args[1])
           compatible(element(target), args[1], e.args[1]);
         if (e.name === "assign" && args[0]?.type !== "iterator")
           compatible(element(target), args[1], e.args[1] ?? e);
         if (spec.result === "element")
           return {
-            type: element(target),
+            type:
+              containerKind(target.type) === "map"
+                ? templateArgs(target.type)[1]
+                : element(target),
             readonly: target.readonly || !spec.writable,
             proxy: target.type === "vector<bool>",
           };
@@ -344,7 +422,8 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           return {
             type: "iterator",
             element: element(target),
-            readonly: target.readonly,
+            readonly: target.readonly || containerKind(target.type) === "set",
+            readonlyFirst: containerKind(target.type) === "map",
           };
         return { type: spec.result };
       }
@@ -357,6 +436,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             ? {
                 type: value.element ?? element(value),
                 readonly: value.readonly,
+                readonlyFirst: value.readonlyFirst,
               }
             : undefined;
         }
@@ -401,7 +481,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           return;
         }
         if (a && b) {
-          if (containerKind(a.type) || containerKind(b.type)) {
+          if (compound(a.type) || compound(b.type)) {
             if (
               a.type !== b.type ||
               containerKind(a.type) === "priority_queue" ||
@@ -473,6 +553,12 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             )
               report(e, "swap cần hai biến hoặc phần tử mảng cùng kiểu.");
             return { type: "void" };
+          }
+          if (name === "make_pair") {
+            arity(name, args, 2, 2, e);
+            return {
+              type: `pair<${args[0]?.type ?? "int"},${args[1]?.type ?? "int"}>`,
+            };
           }
           const min = ["abs", "sqrt", "begin", "end"].includes(name)
             ? 1
@@ -610,7 +696,8 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         if (init) compatible(type, init, s.init ?? s);
         if (
           containerKind(type) &&
-          containerKind(type) !== "vector" &&
+          !["vector", "map", "set"].includes(containerKind(type) ?? "") &&
+          !isPair(type) &&
           s.items?.length
         )
           report(
@@ -619,12 +706,26 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           );
         s.items?.forEach((item) =>
           compatible(
-            containerKind(type) ? elementType(type) : type,
+            isPair(type)
+              ? templateArgs(type)[s.items!.indexOf(item)]
+              : containerKind(type)
+                ? elementType(type)
+                : type,
             expression(item),
             item,
           ),
         );
         if (s.ref) {
+          if (
+            !s.readonly &&
+            s.type !== "auto" &&
+            isPair(type) &&
+            init?.readonlyFirst
+          )
+            report(
+              s,
+              "Entry map có khóa const; dùng auto& hoặc bản sao pair tường minh.",
+            );
           if (!s.init) report(s, "Tham chiếu cần được khởi tạo.");
           else if (!s.readonly) {
             lvalue(s.init, init);
@@ -639,7 +740,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           !s.init &&
           !s.args &&
           !s.items &&
-          !containerKind(type) &&
+          !compound(type) &&
           type !== "string"
         )
           report(s, "const cần được khởi tạo.");
@@ -664,6 +765,8 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           readonly: s.readonly,
           element: init?.element,
           fn: init?.fn,
+          readonlyFirst: s.type === "auto" ? init?.readonlyFirst : undefined,
+          items: init?.type !== "initializer" ? init?.items : undefined,
         });
         return;
       }
@@ -696,7 +799,22 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             s,
             "vector<bool> không hỗ trợ auto& hoặc bool&; hãy duyệt theo giá trị.",
           );
-        scopes.push(new Map([[s.name, { type, readonly: s.readonly }]]));
+        scopes.push(
+          new Map([
+            [
+              s.name,
+              {
+                type,
+                readonly:
+                  s.readonly ||
+                  (s.ref && containerKind(target?.type ?? "int") === "set"),
+                readonlyFirst:
+                  (s.ref || s.type === "auto") &&
+                  containerKind(target?.type ?? "int") === "map",
+              },
+            ],
+          ]),
+        );
         loopDepth++;
         statement(s.body);
         loopDepth--;

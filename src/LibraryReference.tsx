@@ -4,7 +4,7 @@ const entries = [
     header: "vector",
     example: "vector",
     description:
-      "Mảng động một chiều. T là int, long long, size_t, double, float, bool, char hoặc string.",
+      "Mảng động, hỗ trợ vector lồng nhau, pair và phần tử kiểu cơ bản. Các hàng được sao chép độc lập.",
     code: "vector<int> v = {3, 1, 4};\nv.push_back(9);\nsort(v.begin(), v.end());\nfor (const auto& x : v) cout << x << ' ';",
     methods:
       "size, empty, push_back, pop_back, front, back, at, begin, end, clear, resize, reserve, capacity, assign, insert, erase",
@@ -27,7 +27,7 @@ const entries = [
     description: "Hàng đợi FIFO, dùng cho BFS và xử lý theo thứ tự đến.",
     code: "queue<int> q;\nq.push(2); q.push(5);\ncout << q.front(); // 2\nq.pop();",
     methods: "push, pop, front, back, size, empty",
-    note: "Không truy cập q[i] hoặc duyệt bằng iterator. Bài BFS dùng ma trận một chiều để giữ ví dụ trong cú pháp được hỗ trợ.",
+    note: "Không truy cập q[i] hoặc duyệt bằng iterator. Bài BFS danh sách kề dùng vector<vector<int>> và có hình Graph.",
   },
   {
     title: "priority_queue<T>",
@@ -37,8 +37,41 @@ const entries = [
       "Max heap: phần tử lớn nhất luôn ở đỉnh. Hình cây phản ánh heap thật sau mỗi thao tác.",
     code: "priority_queue<int> pq;\npq.push(4); pq.push(9); pq.push(2);\ncout << pq.top(); // 9\npq.pop();",
     methods: "push, pop, top, size, empty",
-    note: "Hiện hỗ trợ max heap mặc định. Chưa có min heap hoặc comparator tùy chỉnh cho priority_queue.",
+    note: "Max heap mặc định; min heap dùng priority_queue<T, vector<T>, greater<T>>. T có thể là pair, so sánh first rồi second. Chưa có comparator class tự định nghĩa.",
   },
+  {
+    title: "pair<A,B>",
+    header: "utility",
+    example: "min-heap",
+    description:
+      "Hai thành phần first/second, dùng trong vector, map và heap. So sánh theo thứ tự từ điển.",
+    code: "pair<int,int> p = {3,7};\np.first = 2;\nauto q = make_pair(1,9);",
+    methods: "first, second, make_pair, so sánh",
+    note: "Chưa có structured binding hoặc std::get. Entry map giữ khóa const cả khi sao chép bằng auto. Chuyển tường minh sang pair<K,V> để có bản sao sửa được khóa.",
+  },
+  {
+    title: "map<K,V>",
+    header: "map",
+    example: "map-frequency",
+    description:
+      "Bảng khóa/giá trị có thứ tự, phù hợp đếm tần suất; [] tạo giá trị mặc định nếu chưa có khóa.",
+    code: 'map<string,int> counts;\ncounts["cat"]++;\nfor (auto p : counts) cout << p.first << p.second;',
+    methods:
+      "[], at, size, empty, clear, insert(pair), erase(key), count, find, lower_bound, upper_bound, begin, end",
+    note: "insert trả pair<iterator,bool>. at không tạo khóa. Chưa có erase(iterator), custom comparator hoặc tree balancing trace. Invalidation bảo thủ: thay đổi cấu trúc có thể làm iterator/reference mất hiệu lực, khác std::map thật.",
+  },
+  {
+    title: "set<T>",
+    header: "set",
+    example: "set-unique",
+    description:
+      "Tập giá trị duy nhất có thứ tự; duyệt tăng dần và không gán qua iterator.",
+    code: "set<int> values = {4,1,4};\nvalues.insert(2);\nfor (int x : values) cout << x << ' ';",
+    methods:
+      "size, empty, clear, insert, erase(key), count, find, lower_bound, upper_bound, begin, end",
+    note: "Không có []. insert trả iterator và cờ thêm mới. Hiện mô phỏng bằng dãy có thứ tự, không tuyên bố độ phức tạp cây đỏ đen của implementation STL.",
+  },
+
   {
     title: "Thuật toán STL",
     header: "algorithm",
@@ -69,7 +102,7 @@ const entries = [
     code: "void twice(vector<int>& a) {\n    for (auto& x : a) x *= 2;\n}\nint main() {\n    vector<int> a = {1, 2, 3};\n    twice(a);\n    return 0;\n}",
     methods:
       "auto x = expr; const int n = 5; vector<int>&; const vector<int>&; for(auto x : v); for(auto& x : v)",
-    note: "Thay đổi kích thước vector có thể làm iterator/tham chiếu mất hiệu lực; web báo lỗi khi dùng lại chúng. Chưa hỗ trợ trả về tham chiếu, con trỏ tổng quát, struct, map/set, container lồng nhau hoặc toàn bộ STL. bits/stdc++.h chỉ mở tập thư viện được liệt kê ở đây.",
+    note: "Thay đổi kích thước vector có thể làm iterator/tham chiếu mất hiệu lực; web báo lỗi khi dùng lại chúng. Chưa hỗ trợ trả về tham chiếu, con trỏ tổng quát, struct hoặc toàn bộ STL. bits/stdc++.h chỉ mở tập thư viện được liệt kê ở đây.",
   },
   {
     title: "string",

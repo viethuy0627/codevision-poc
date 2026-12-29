@@ -27,9 +27,9 @@ CodeVision là **interpreter cho tập con giáo dục**, không phải implemen
 
 `bits/stdc++.h` là tiện ích phổ biến trên GCC, không phải header chuẩn ISO. Trong CodeVision nó chỉ mở các API liệt kê ở đây. Interpreter chưa bắt buộc từng include theo tên API; nên viết include đúng để code chạy được với compiler thật.
 
-## Container một chiều
+## Container, pair và dữ liệu lồng nhau
 
-`T` là `int`, `long long`, `size_t`, `double`, `float`, `bool`, `char` hoặc `string`. Tối đa 256 phần tử/container; không có container lồng nhau, pair hoặc kiểu tự định nghĩa.
+T có thể là kiểu cơ bản hoặc compound được hỗ trợ, gồm vector lồng nhau và pair. Tối đa 256 phần tử mỗi container, 2.000 ô dữ liệu tổng và giới hạn kiểu lồng nhau. Sao chép compound tạo dữ liệu độc lập; tham chiếu tới phần tử lồng nhau kiểm tra cả invalidation của container cha. Struct/pointer tổng quát chưa hỗ trợ.
 
 ### vector<T>
 
@@ -59,7 +59,14 @@ Capacity được **mô phỏng** bằng chiến lược tăng gấp đôi/reser
 | queue          | `push`, `pop`, `front`, `back`, `size`, `empty` | Ngang, front/back, FIFO           |
 | priority_queue | `push`, `pop`, `top`, `size`, `empty`           | Cây max heap từ dữ liệu heap thật |
 
-Khởi tạo rỗng, bản sao/gán cùng kiểu. priority_queue chỉ max heap mặc định; top không ghi được. pop không trả giá trị. Adapter không có chỉ số/iterator/range-for. Mô hình reference của adapter bảo thủ: chưa cam kết giữ reference qua thay đổi cấu trúc dù một implementation C++ thật có thể giữ. Hình heap tối đa 31 nút đầu, bảng Biến vẫn có tất cả phần tử.
+Khởi tạo rỗng, bản sao/gán cùng kiểu. priority_queue có max heap mặc định và min heap với `priority_queue<T,vector<T>,greater<T>>` (hoặc less<T> cho max heap); T có thể là pair. top không ghi được. pop không trả giá trị. Adapter không có chỉ số/iterator/range-for. Mô hình reference của adapter bảo thủ: chưa cam kết giữ reference qua thay đổi cấu trúc dù một implementation C++ thật có thể giữ. Hình heap tối đa 31 nút đầu, bảng Biến vẫn có tất cả phần tử.
+
+## pair, map, set
+
+- `pair<A,B> p={a,b};`, constructor hai đối số, copy, `make_pair(a,b)`, đọc/ghi first/second và so sánh từ điển. Iterator có `*it`, `it->first/second`. Chưa có structured binding/std::get.
+- `map<K,V>`: initializer list, copy, `m[key]` chèn mặc định khi thiếu; `at(key)` không chèn; size/empty/clear, insert(pair), erase(key), count/find/lower_bound/upper_bound, begin/end và range-for. Khóa entry là const, kể cả sao chép bằng auto; chuyển tường minh sang pair<K,V> để có bản sao sửa được khóa.
+- `set<T>`: initializer list/copy, insert(value), erase(key), count/find/lower_bound/upper_bound, begin/end, size/empty/clear/range-for. Không có [] hoặc gán qua iterator. insert của map/set trả pair<iterator,bool>.
+- Map/set mô phỏng bằng dãy có thứ tự, chưa có tree balancing hoặc bảo đảm chi phí O(log n) của STL thực. Invalidation bảo thủ: thay đổi cấu trúc có thể làm iterator/reference cũ mất hiệu lực, khác std::map/std::set. Chưa có erase(iterator), comparator class, multimap/multiset, allocator hoặc node handles. Không sort/ghi lại khoảng map/set bằng thuật toán.
 
 ## Thuật toán và hàm số
 
@@ -94,7 +101,7 @@ Nối string/string hoặc string/char, so sánh, nhập/xuất; `s[i]`, `at`, `
 
 Editor phân tích AST trong Worker riêng, không chạy code để kiểm tra: báo cú pháp đầu tiên, scope/tên biến-hàm, số đối số, API không tồn tại, const và một số lỗi kiểu/tham chiếu. Đây chưa phải clangd; khởi tạo, mọi phép chuyển kiểu, lifetime và lỗi phụ thuộc dữ liệu chưa được kiểm tra tĩnh toàn bộ. Runtime vẫn kiểm tra uninitialized, tràn số, chia 0, phạm vi chỉ số, container rỗng và iterator mất hiệu lực.
 
-Chưa hỗ trợ map/set/unordered_map/deque, pair, container lồng nhau, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, typedef, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, ternary, bitwise, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
+Chưa hỗ trợ unordered_map/deque, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, typedef, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, ternary, bitwise, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
 
 - 30.000 ký tự nguồn, parser depth 100, 2.500 bước, 50.000 operations, 2,5 giây runtime, watchdog Worker 6 giây, 40 call frames, 256 phần tử/container, 2.000 cell dữ liệu, trace 12 MB, output 10k và string 2.048 ký tự.
 - int division cắt về 0, modulo theo dấu toán hạng trái; logic short circuit. float dùng Math.fround, double dùng Number; cout mô phỏng precision 6, chưa có fixed/setprecision/boolalpha/locale đầy đủ.
@@ -104,4 +111,4 @@ Chưa hỗ trợ map/set/unordered_map/deque, pair, container lồng nhau, struc
 
 ## Bài học
 
-22 bài có input/output, chủ đề, độ khó và khái niệm. 12 bài mới: vector động/nhập liệu, sort + unique, prefix sum 64 bit, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và vector qua tham chiếu. BFS dùng ma trận kề phẳng nên O(V²), chưa dùng danh sách kề lồng nhau hoặc hình Graph. Mỗi lần sửa code/dữ liệu đều tạo lại trace từ AST thật.
+28 bài có input/output, chủ đề, độ khó và khái niệm. 12 bài mới: vector động/nhập liệu, sort + unique, prefix sum 64 bit, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và vector qua tham chiếu. BFS cũ dùng ma trận phẳng O(V²); BFS danh sách kề mới dùng vector lồng nhau, O(V+E) và có hình Graph. Linked List và BST có bài mẫu liên kết bằng chỉ số, chưa dùng pointer C++. Mỗi lần sửa code/dữ liệu đều tạo lại trace từ AST thật.

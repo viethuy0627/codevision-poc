@@ -5,7 +5,12 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { examples } from "../src/examples";
 import { cppAdapter } from "../src/engine/runtime";
-import { differentialCases } from "./dsa-fixtures";
+import { differentialCases as originalCases } from "./dsa-fixtures";
+import { collectionCases } from "./collections-fixtures";
+const differentialCases: [string, string, string?][] = [
+  ...originalCases,
+  ...collectionCases.map(([name, body]) => [name, body] as [string, string]),
+];
 const available =
   spawnSync("g++", ["--version"], { timeout: 5000 }).status === 0;
 it.skipIf(!available)(

@@ -6,6 +6,7 @@ import {
   Prec,
   StateEffect,
   StateField,
+  RangeSet,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -13,6 +14,8 @@ import {
   keymap,
   ViewPlugin,
   type DecorationSet,
+  GutterMarker,
+  gutter,
 } from "@codemirror/view";
 import { indentLess, indentMore } from "@codemirror/commands";
 import {
@@ -30,6 +33,34 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import type { SourceDiagnostic } from "./engine/diagnostics";
+import { cppCompletion } from "./completion";
+import { autocompletion } from "@codemirror/autocomplete";
+const breakpointEffect = StateEffect.define<number[]>();
+class BreakpointMarker extends GutterMarker {
+  toDOM() {
+    const span = document.createElement("span");
+    span.textContent = "●";
+    span.className = "breakpoint-dot";
+    return span;
+  }
+}
+const breakpointMarker = new BreakpointMarker();
+const breakpointField = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(value, tr) {
+    value = value.map(tr.changes);
+    for (const effect of tr.effects)
+      if (effect.is(breakpointEffect)) {
+        value = RangeSet.of(
+          effect.value
+            .filter((n) => n > 0 && n <= tr.state.doc.lines)
+            .sort((a, b) => a - b)
+            .map((n) => breakpointMarker.range(tr.state.doc.line(n).from)),
+        );
+      }
+    return value;
+  },
+});
 const tokenStyle = HighlightStyle.define([
   { tag: tags.keyword, class: "cv-token-keyword" },
   { tag: tags.standard(tags.typeName), class: "cv-token-keyword" },
@@ -129,6 +160,8 @@ export function CodeEditor({
   errorLine,
   onDiagnostics,
   onCursorChange,
+  breakpoints = [],
+  onBreakpointToggle,
 }: {
   code: string;
   onChange: (code: string) => void;
@@ -136,17 +169,21 @@ export function CodeEditor({
   errorLine?: number;
   onDiagnostics?: (issues: SourceDiagnostic[]) => void;
   onCursorChange?: (position: { line: number; column: number }) => void;
+  breakpoints?: number[];
+  onBreakpointToggle?: (line: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     view = useRef<EditorView | null>(null),
     callback = useRef(onChange),
     diagnosticsCallback = useRef(onDiagnostics),
-    cursorCallback = useRef(onCursorChange);
+    cursorCallback = useRef(onCursorChange),
+    breakpointCallback = useRef(onBreakpointToggle);
   const [issues, setIssues] = useState<SourceDiagnostic[]>([]);
   const [checking, setChecking] = useState(true);
   callback.current = onChange;
   diagnosticsCallback.current = onDiagnostics;
   cursorCallback.current = onCursorChange;
+  breakpointCallback.current = onBreakpointToggle;
   useEffect(() => {
     if (!host.current) return;
     let active = true,
@@ -166,6 +203,21 @@ export function CodeEditor({
         doc: code,
         extensions: [
           basicSetup,
+          autocompletion({ override: [cppCompletion] }),
+          breakpointField,
+          gutter({
+            class: "cv-breakpoint-gutter",
+            markers: (view) => view.state.field(breakpointField),
+            initialSpacer: () => breakpointMarker,
+            domEventHandlers: {
+              mousedown: (view, line) => {
+                breakpointCallback.current?.(
+                  view.state.doc.lineAt(line.from).number,
+                );
+                return true;
+              },
+            },
+          }),
           indentUnit.of("    "),
           EditorState.tabSize.of(4),
           Prec.highest(
@@ -326,6 +378,9 @@ export function CodeEditor({
         changes: { from: 0, to: editor.state.doc.length, insert: code },
       });
   }, [code]);
+  useEffect(() => {
+    view.current?.dispatch({ effects: breakpointEffect.of(breakpoints) });
+  }, [breakpoints, code]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;

@@ -8,6 +8,7 @@ import {
 } from "./types";
 import { SCALAR_TYPES, CONTAINERS, containerKind } from "./library";
 const types = new Set([
+  "pair",
   "int",
   "double",
   "float",
@@ -97,6 +98,11 @@ export class Parser {
     throw new CodeError(message, p.line, p.column);
   }
   private expect(text: string) {
+    if (text === ">" && this.is(">>")) {
+      const token = this.peek();
+      this.tokens[this.i] = { ...token, text: ">", column: token.column + 1 };
+      return;
+    }
     if (!this.match(text))
       this.fail(`Cần “${text}”, nhận được “${this.peek().text}”.`);
   }
@@ -114,25 +120,35 @@ export class Parser {
       this.expect("long");
       return "long long";
     }
-    if (CONTAINERS.has(t.text as import("./types").ContainerKind)) {
+    if (
+      CONTAINERS.has(t.text as import("./types").ContainerKind) ||
+      ["pair", "greater", "less"].includes(t.text)
+    ) {
+      if (++this.depth > 8) this.fail("Kiểu lồng nhau tối đa 8 lớp.");
       this.expect("<");
-      if (
-        CONTAINERS.has(this.peek().text as import("./types").ContainerKind) ||
-        (this.is("std") &&
-          CONTAINERS.has(
-            this.tokens[this.i + 2]?.text as import("./types").ContainerKind,
-          ))
-      )
-        this.fail(
-          "Đợt này chỉ hỗ trợ container một chiều với phần tử kiểu cơ bản.",
-        );
-      const element = this.type();
-      if (containerKind(element) || ["void", "auto"].includes(element))
-        this.fail(
-          "Đợt này chỉ hỗ trợ container một chiều với phần tử kiểu cơ bản.",
-        );
+      const args = [this.type()];
+      while (this.match(",")) args.push(this.type());
       this.expect(">");
-      return `${t.text}<${element}>` as DataType;
+      this.depth--;
+      if (args.some((x) => ["void", "auto"].includes(x)))
+        this.fail("Phần tử cần kiểu cụ thể.");
+      const n = t.text;
+      if (
+        n === "map" || n === "pair"
+          ? args.length !== 2
+          : n === "priority_queue"
+            ? ![1, 3].includes(args.length)
+            : args.length !== 1
+      )
+        this.fail("Số đối số template không phù hợp.");
+      if (
+        n === "priority_queue" &&
+        args.length === 3 &&
+        (args[1] !== `vector<${args[0]}>` ||
+          ![`greater<${args[0]}>`, `less<${args[0]}>`].includes(args[2]))
+      )
+        this.fail("Heap cần vector<T> và greater<T>/less<T> cùng kiểu.");
+      return `${n}<${args.join(",")}>` as DataType;
     }
     if (!types.has(t.text))
       throw new CodeError(
@@ -253,7 +269,7 @@ export class Parser {
           } while (this.match(",") && !this.is("}"));
         }
         this.expect("}");
-        if (!array && !containerKind(type))
+        if (!array && !containerKind(type) && !type.startsWith("pair<"))
           this.fail("Danh sách khởi tạo chỉ hỗ trợ cho mảng và container.");
       } else {
         init = this.expression();
@@ -510,7 +526,11 @@ export class Parser {
       }
       if ((name === "greater" || name === "less") && this.match("<")) {
         const type = this.type();
-        if (!SCALAR_TYPES.has(type) && type !== "long long")
+        if (
+          !SCALAR_TYPES.has(type) &&
+          type !== "long long" &&
+          !type.startsWith("pair<")
+        )
           this.fail("Comparator chỉ hỗ trợ kiểu cơ bản.");
         this.expect(">");
         name += `<${type}>`;
@@ -523,16 +543,19 @@ export class Parser {
         pos.column,
       );
     while (true) {
-      if (this.match(".")) {
+      if (this.is(".") || this.is("->")) {
+        const arrow = this.take().text === "->";
+        if (arrow) e = { ...pos, kind: "unary", op: "*", expr: e };
         const name = this.identifier();
-        this.expect("(");
-        e = {
-          ...pos,
-          kind: "method",
-          target: e,
-          name,
-          args: this.arguments(")"),
-        };
+        if (this.match("("))
+          e = {
+            ...pos,
+            kind: "method",
+            target: e,
+            name,
+            args: this.arguments(")"),
+          };
+        else e = { ...pos, kind: "member", target: e, name };
       } else if (this.match("[")) {
         const index = this.expression();
         this.expect("]");

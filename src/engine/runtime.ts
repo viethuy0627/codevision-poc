@@ -9,12 +9,26 @@ import {
   type Position,
   type RunResult,
   type Scalar,
+  type SnapshotValue,
   type Stmt,
   type TraceStep,
   type Variable,
 } from "./types";
-import { BUILTINS, containerKind, elementType, methodSpec } from "./library";
-type Atom = Scalar | bigint;
+import {
+  BUILTINS,
+  containerKind,
+  elementType,
+  methodSpec,
+  compound,
+  isPair,
+  templateArgs,
+  heapIsMin,
+} from "./library";
+interface Box {
+  boxed: true;
+  cell: Cell;
+}
+type Atom = Scalar | bigint | Box;
 type Value = Atom | Atom[];
 interface Cell {
   id: string;
@@ -22,6 +36,7 @@ interface Cell {
   type: DataType;
   value: Value;
   readonly?: boolean;
+  readonlyFirst?: boolean;
   alias?: Ref;
   iterator?: Iterator;
   capacity?: number;
@@ -35,6 +50,7 @@ interface RV {
   ref?: Ref;
   iterator?: Iterator;
   items?: RV[];
+  readonlyFirst?: boolean;
 }
 interface Context {
   id: number;
@@ -44,12 +60,14 @@ interface Context {
   loops: number;
 }
 interface Ref {
+  ancestors?: Ref[];
   cell: Cell;
   index?: number;
   revision?: number;
   locked?: boolean;
 }
 interface Iterator {
+  ancestors?: Ref[];
   cell: Cell;
   index: number;
   revision: number;
@@ -176,6 +194,12 @@ export class Runtime {
           : undefined,
       referenceTo: c.alias ? this.refLabel(c.alias) : undefined,
       readonly: c.readonly,
+      heapOrder:
+        containerKind(c.type) === "priority_queue"
+          ? heapIsMin(c.type)
+            ? "min"
+            : "max"
+          : undefined,
       scope:
         this.contexts.find((ctx) =>
           ctx.scopes.some((s) => [...s.values()].includes(c)),
@@ -183,18 +207,62 @@ export class Runtime {
       address: `0x${(4096 + Number(this.normalize({ cell: c }).cell.id) * 16 + (this.normalize({ cell: c }).index ?? 0) * 8).toString(16).toUpperCase()}`,
     }));
   }
-  private snapshot(value: Value): Scalar | Scalar[] {
-    return Array.isArray(value)
-      ? value.map((v) => (typeof v === "bigint" ? v.toString() : v))
-      : typeof value === "bigint"
-        ? value.toString()
-        : value;
+  private snapshot(value: Value): SnapshotValue {
+    if (this.boxed(value)) return this.snapshot(value.cell.value);
+    if (Array.isArray(value)) return value.map((v) => this.snapshot(v));
+    return typeof value === "bigint" ? value.toString() : (value ?? null);
+  }
+  private boxed(value: Value | undefined): value is Box {
+    return (
+      !!value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      "boxed" in value
+    );
+  }
+  private unpack(value: RV): RV {
+    return this.boxed(value.value)
+      ? {
+          type: value.value.cell.type,
+          value: value.value.cell.value,
+          iterator: value.value.cell.iterator,
+          ref: value.ref,
+        }
+      : value;
+  }
+  private pack(value: RV, type: DataType): Atom {
+    this.guard(this.current);
+    const cast = this.cast(this.unpack(value), type);
+    if (!compound(type) && type !== "iterator") return cast as Atom;
+    return {
+      boxed: true,
+      cell: {
+        id: String(++this.serial),
+        name: "phần tử",
+        type,
+        value: cast,
+        iterator: value.iterator,
+        capacity:
+          containerKind(type) === "vector"
+            ? (cast as Atom[]).length
+            : undefined,
+      },
+    };
+  }
+  private slot(cell: Cell, index: number): DataType {
+    return isPair(cell.type)
+      ? templateArgs(cell.type)[index]
+      : cell.type === "string"
+        ? "char"
+        : elementType(cell.type);
   }
   private normalize(ref: Ref): Ref {
     let { cell, index, revision, locked } = ref;
+    const ancestors = [...(ref.ancestors ?? [])];
     locked = locked || cell.readonly;
     while (cell.alias) {
       const alias = cell.alias;
+      ancestors.push(...(alias.ancestors ?? []));
       if (index !== undefined && alias.index !== undefined)
         this.fail("Không thể truy cập hai chiều qua tham chiếu.");
       index = index ?? alias.index;
@@ -202,10 +270,11 @@ export class Runtime {
       locked = locked || alias.locked || alias.cell.readonly;
       cell = alias.cell;
     }
-    return { cell, index, revision, locked };
+    return { cell, index, revision, locked, ancestors };
   }
   private validate(ref: Ref) {
     const r = this.normalize(ref);
+    r.ancestors?.forEach((a) => this.validate(a));
     if (
       r.index !== undefined &&
       r.revision !== undefined &&
@@ -232,17 +301,26 @@ export class Runtime {
     return r.cell.name + (r.index === undefined ? "" : `[${r.index}]`);
   }
   private budget() {
+    const count = (v: Value): number =>
+      this.boxed(v)
+        ? count(v.cell.value)
+        : Array.isArray(v)
+          ? 1 + v.reduce<number>((n, x) => n + count(x), 0)
+          : 1;
     if (
       this.cells()
         .filter((c) => !c.alias)
-        .reduce(
-          (sum, c) => sum + (Array.isArray(c.value) ? c.value.length : 1),
-          0,
-        ) > LIMITS.cells
+        .reduce((sum, c) => sum + count(c.value), 0) > LIMITS.cells
     )
       this.fail("Vượt giới hạn 2.000 ô dữ liệu.");
   }
   private zero(type: DataType): RV {
+    if (isPair(type))
+      return {
+        type,
+        value: templateArgs(type).map((t) => this.pack(this.zero(t), t)),
+      };
+    if (containerKind(type)) return { type, value: [] };
     return type === "string"
       ? { type, value: "" }
       : type === "long long" || type === "size_t"
@@ -318,27 +396,57 @@ export class Runtime {
     return undefined;
   }
   private cast(value: RV, type: DataType): Value {
-    if (containerKind(type)) {
+    value = this.unpack(value);
+    if (compound(type)) {
       if (!Array.isArray(value.value))
         this.fail(`Cần dữ liệu container cho ${type}.`);
       if (value.value.length > LIMITS.array)
         this.fail("Container vượt giới hạn 256 phần tử.");
       if (
-        containerKind(type) !== "vector" &&
+        !["vector", "set", "map"].includes(containerKind(type) ?? "") &&
+        !isPair(type) &&
         value.type === "initializer" &&
         value.value.length
       )
         this.fail("stack, queue và priority_queue hiện hỗ trợ khởi tạo rỗng.");
       if (value.type !== type && value.type !== "initializer")
         this.fail(`Không thể chuyển ${value.type} thành ${type}.`);
-      const elem = elementType(type);
-      return value.value.map(
-        (v, i) =>
-          this.cast(
-            value.items?.[i] ?? { type: elementType(value.type), value: v },
-            elem,
-          ) as Atom,
+      if (isPair(type) && value.value.length !== 2)
+        this.fail("pair cần đúng 2 phần tử.");
+      const values = value.value.map((v, i) =>
+        this.pack(
+          value.items?.[i] ??
+            this.unpack({
+              type: isPair(value.type)
+                ? templateArgs(value.type)[i]
+                : elementType(value.type),
+              value: v,
+            }),
+          isPair(type) ? templateArgs(type)[i] : elementType(type),
+        ),
       );
+      if (containerKind(type) === "set" || containerKind(type) === "map") {
+        const key = (v: Atom): RV =>
+          containerKind(type) === "map"
+            ? this.unpack({
+                type: templateArgs(type)[0],
+                value: (
+                  this.unpack({ type: elementType(type), value: v })
+                    .value as Atom[]
+                )[0],
+              })
+            : this.unpack({ type: elementType(type), value: v });
+        values.sort((a, b) => this.compare(key(a), key(b)));
+        const unique = values.filter(
+          (v, i) => i === 0 || this.compare(key(v), key(values[i - 1])) !== 0,
+        );
+        if (containerKind(type) === "map")
+          unique.forEach((v) => {
+            if (this.boxed(v)) v.cell.readonlyFirst = true;
+          });
+        return unique;
+      }
+      return values;
     }
     if (["iterator", "function", "comparator"].includes(type)) {
       if (value.type !== type) this.fail("Không thể gán giá trị này.");
@@ -394,6 +502,7 @@ export class Runtime {
   }
   private numeric(r: RV) {
     if (
+      this.boxed(r.value) ||
       Array.isArray(r.value) ||
       r.value === null ||
       r.type === "void" ||
@@ -412,13 +521,30 @@ export class Runtime {
       const cell = this.lookup(e.name);
       return { cell };
     }
+    if (e.kind === "member") {
+      if (!["first", "second"].includes(e.name))
+        this.fail("pair chỉ có first và second.", e);
+      const target = this.eval(e.target);
+      if (!isPair(target.type) || !target.ref)
+        this.fail("Cần pair có tên hoặc tham chiếu.", e);
+      const base = this.validate(target.ref),
+        index = e.name === "first" ? 0 : 1;
+      return {
+        ...base,
+        index,
+        locked: base.locked || (index === 0 && base.cell.readonlyFirst),
+      };
+    }
     if (e.kind === "index") {
       const target = this.eval(e.target);
       if (!target.ref)
         this.fail("Cần một container có tên hoặc tham chiếu hợp lệ.", e);
       const base = this.validate(target.ref),
         cell = base.cell,
-        index = this.numeric(this.eval(e.index));
+        key = this.eval(e.index);
+      if (containerKind(cell.type) === "map")
+        return this.mapRef(base, key, true);
+      const index = this.numeric(key);
       if (cell.type === "string") this.sequence(cell);
       if (!Array.isArray(cell.value) && typeof cell.value !== "string")
         this.fail(
@@ -432,7 +558,13 @@ export class Runtime {
           `Chỉ số ${index} nằm ngoài mảng ${cell.name}[0..${cell.value.length - 1}].`,
           e,
         );
-      return { cell, index, revision: cell.revision ?? 0, locked: base.locked };
+      return {
+        cell,
+        index,
+        revision: cell.revision ?? 0,
+        locked: base.locked,
+        ancestors: base.ancestors,
+      };
     }
     if (e.kind === "unary" && e.op === "*") {
       const value = this.eval(e.expr);
@@ -445,6 +577,7 @@ export class Runtime {
         index: iterator.index,
         revision: iterator.revision,
         locked: iterator.locked,
+        ancestors: iterator.ancestors,
       };
     }
     if (
@@ -471,33 +604,52 @@ export class Runtime {
       ref.index === undefined
         ? ref.cell.value
         : (ref.cell.value as Atom[] | string)[ref.index];
-    if (value === null)
-      this.fail(`Đọc biến “${ref.cell.name}” chưa được khởi tạo.`);
     if (ref.index !== undefined)
       this.accesses.push({
         name: ref.cell.name,
         index: ref.index,
         mode: "read",
       });
+    if (this.boxed(value)) {
+      const child = value.cell;
+      child.name = ref.cell.name + "[" + ref.index + "]";
+      const childRef: Ref = {
+        cell: child,
+        locked: ref.locked,
+        ancestors:
+          ref.index === undefined
+            ? ref.ancestors
+            : [...(ref.ancestors ?? []), ref],
+      };
+      return {
+        type: child.type,
+        value: child.value,
+        iterator: child.iterator,
+        readonlyFirst: child.readonlyFirst,
+        ref: childRef,
+      };
+    }
+    if (value === null)
+      this.fail(`Đọc biến “${ref.cell.name}” chưa được khởi tạo.`);
     return {
       value,
       type:
         ref.index === undefined
           ? ref.cell.type
-          : ref.cell.type === "string"
-            ? "char"
-            : elementType(ref.cell.type),
+          : this.slot(ref.cell, ref.index),
       ref: { ...ref },
+      readonlyFirst:
+        ref.index === undefined && isPair(ref.cell.type)
+          ? ref.cell.readonlyFirst
+          : undefined,
     };
   }
   private write(ref: Ref, value: RV) {
     ref = this.mutable(ref);
+    if (ref.cell.readonlyFirst && ref.index === undefined)
+      this.fail("Không thể gán toàn bộ entry map vì khóa là const.");
     const type =
-      ref.index === undefined
-        ? ref.cell.type
-        : ref.cell.type === "string"
-          ? "char"
-          : elementType(ref.cell.type);
+      ref.index === undefined ? ref.cell.type : this.slot(ref.cell, ref.index);
     if (ref.index === undefined && ref.cell.sequence)
       this.fail("Không thể gán trực tiếp toàn bộ mảng.");
     const v = this.cast(value, type);
@@ -514,7 +666,14 @@ export class Runtime {
           ref.cell.value.slice(0, ref.index) +
           String(v) +
           ref.cell.value.slice(ref.index + 1);
-      } else (ref.cell.value as Atom[])[ref.index] = v as Atom;
+      } else {
+        const old = (ref.cell.value as Atom[])[ref.index];
+        if (this.boxed(old) && compound(type)) {
+          old.cell.value = v;
+          old.cell.capacity = Array.isArray(v) ? v.length : undefined;
+          this.invalidate(old.cell, 0);
+        } else (ref.cell.value as Atom[])[ref.index] = this.pack(value, type);
+      }
       this.accesses.push({
         name: ref.cell.name,
         index: ref.index,
@@ -530,6 +689,8 @@ export class Runtime {
     };
   }
   private binary(op: string, a: RV, b: RV): RV {
+    a = this.unpack(a);
+    b = this.unpack(b);
     if (
       a.iterator ||
       b.iterator ||
@@ -542,7 +703,7 @@ export class Runtime {
         !Array.isArray(a.value) ||
         !Array.isArray(b.value) ||
         a.type !== b.type ||
-        !containerKind(a.type) ||
+        !compound(a.type) ||
         containerKind(a.type) === "priority_queue" ||
         !["==", "!=", "<", ">", "<=", ">="].includes(op)
       )
@@ -554,8 +715,18 @@ export class Runtime {
         i++
       )
         compare = this.compare(
-          { type: elementType(a.type), value: a.value[i] },
-          { type: elementType(b.type), value: b.value[i] },
+          this.unpack({
+            type: isPair(a.type)
+              ? templateArgs(a.type)[i]
+              : elementType(a.type),
+            value: a.value[i],
+          }),
+          this.unpack({
+            type: isPair(b.type)
+              ? templateArgs(b.type)[i]
+              : elementType(b.type),
+            value: b.value[i],
+          }),
         );
       if (!compare) compare = a.value.length - b.value.length;
       return {
@@ -725,6 +896,23 @@ export class Runtime {
         return this.read(this.ref(e));
       case "index":
         return this.read(this.ref(e));
+      case "member": {
+        const p = this.eval(e.target);
+        if (!isPair(p.type) || !["first", "second"].includes(e.name))
+          this.fail("Cần first/second của pair.", e);
+        const i = e.name === "first" ? 0 : 1;
+        if (!p.ref)
+          return this.unpack({
+            type: templateArgs(p.type)[i],
+            value: (p.value as Atom[])[i],
+          });
+        const base = this.validate(p.ref);
+        return this.read({
+          ...base,
+          index: i,
+          locked: base.locked || (i === 0 && base.cell.readonlyFirst),
+        });
+      }
       case "unary": {
         if (e.op === "*") return this.read(this.ref(e));
         if (e.op === "++" || e.op === "--") {
@@ -855,9 +1043,17 @@ export class Runtime {
         return {
           type: "initializer",
           value: items.map((v) => {
-            if (Array.isArray(v.value))
-              this.fail("Chưa hỗ trợ danh sách lồng nhau.", e);
-            return v.value;
+            return Array.isArray(v.value)
+              ? ({
+                  boxed: true,
+                  cell: {
+                    id: String(++this.serial),
+                    name: "initializer",
+                    type: v.type,
+                    value: v.value,
+                  },
+                } as Box)
+              : v.value;
           }),
           items,
         };
@@ -869,9 +1065,10 @@ export class Runtime {
       }
     }
   }
-  private show(value: Value) {
+  private show(value: Value): string {
+    if (this.boxed(value)) return this.show(value.cell.value);
     return Array.isArray(value)
-      ? `[${value.map((v) => (v === null ? "?" : v)).join(", ")}]`
+      ? `[${value.map((v) => (v === null ? "?" : this.boxed(v) ? this.show(v.cell.value) : v)).join(", ")}]`
       : value === null
         ? "chưa khởi tạo"
         : typeof value === "bigint"
@@ -881,6 +1078,7 @@ export class Runtime {
   private label(e: Expr): string {
     if (e.kind === "name") return e.name;
     if (e.kind === "literal") return this.show(e.value);
+    if (e.kind === "member") return `${this.label(e.target)}.${e.name}`;
     if (e.kind === "index")
       return `${this.label(e.target)}[${this.label(e.index)}]`;
     if (e.kind === "binary")
@@ -929,7 +1127,7 @@ export class Runtime {
       !s.init &&
       !s.args &&
       !s.items &&
-      !containerKind(s.type) &&
+      !compound(s.type) &&
       s.type !== "string"
     )
       this.fail("const cần được khởi tạo.", s);
@@ -959,6 +1157,7 @@ export class Runtime {
         true,
         !!s.readonly,
         s,
+        s.type === "auto",
       );
       scope.set(s.name, cell);
       this.emit(
@@ -968,10 +1167,11 @@ export class Runtime {
       );
       return;
     }
-    if (containerKind(type)) {
+    if (compound(type)) {
       if (s.size) this.fail("Chưa hỗ trợ mảng các container.", s);
       if (
-        containerKind(type) !== "vector" &&
+        !["vector", "map", "set"].includes(containerKind(type) ?? "") &&
+        !isPair(type) &&
         (s.items?.length ||
           (initial?.type === "initializer" && initial.items?.length))
       )
@@ -1035,6 +1235,8 @@ export class Runtime {
       capacity:
         containerKind(type) === "vector" ? (value as Atom[]).length : undefined,
       iterator,
+      readonlyFirst:
+        s.type === "auto" && isPair(type) ? initial?.readonlyFirst : undefined,
     };
     scope.set(s.name, cell);
     if (s.readonly && value === null) this.fail("const cần được khởi tạo.", s);
@@ -1079,13 +1281,17 @@ export class Runtime {
           this.fail("Range-for cần mảng, vector hoặc string có tên.", s);
         const ref = this.validate(target.ref),
           cell = ref.cell;
-        if (containerKind(cell.type) && containerKind(cell.type) !== "vector")
+        if (
+          containerKind(cell.type) &&
+          !["vector", "set", "map"].includes(containerKind(cell.type)!)
+        )
           this.fail("Range-for chỉ hỗ trợ mảng, vector và string.", s);
         const end: Iterator = {
           cell,
           index: this.sequence(cell).length,
           revision: cell.revision ?? 0,
-          locked: ref.locked,
+          locked: ref.locked || containerKind(cell.type) === "set",
+          ancestors: ref.ancestors,
         };
         this.ctx().loops++;
         try {
@@ -1097,7 +1303,8 @@ export class Runtime {
               cell,
               index: i,
               revision: end.revision,
-              locked: ref.locked,
+              locked: end.locked,
+              ancestors: end.ancestors,
             });
             const type = s.type === "auto" ? element.type : s.type;
             this.ctx().scopes.push(new Map());
@@ -1113,6 +1320,7 @@ export class Runtime {
                     !!s.ref,
                     !!s.readonly,
                     s,
+                    s.type === "auto",
                   ),
                 );
               this.emit(
@@ -1255,11 +1463,7 @@ export class Runtime {
             );
           const r = this.validate(ref),
             type =
-              r.index === undefined
-                ? r.cell.type
-                : r.cell.type === "string"
-                  ? "char"
-                  : elementType(r.cell.type);
+              r.index === undefined ? r.cell.type : this.slot(r.cell, r.index);
           if (Array.isArray(r.cell.value) && r.index === undefined)
             this.fail(
               "cin cần phần tử cụ thể, không nhập toàn bộ container.",
@@ -1365,6 +1569,7 @@ export class Runtime {
     reference: boolean,
     readonly: boolean,
     pos: Position,
+    preserveKeys = false,
   ): Cell {
     const cell: Cell = {
       id: String(++this.serial),
@@ -1372,6 +1577,8 @@ export class Runtime {
       type,
       value: null,
       readonly,
+      readonlyFirst:
+        preserveKeys && isPair(type) ? value.readonlyFirst : undefined,
     };
     if (reference) {
       const ref = value.ref ? this.validate(value.ref) : undefined;
@@ -1380,8 +1587,9 @@ export class Runtime {
       if (
         ref &&
         value.type === type &&
+        (!value.readonlyFirst || preserveKeys || !isPair(type)) &&
         !proxy &&
-        (!Array.isArray(value.value) || !!containerKind(type))
+        (!Array.isArray(value.value) || compound(type))
       ) {
         if (!readonly && ref.locked)
           this.fail(
@@ -1438,6 +1646,7 @@ export class Runtime {
       index: iterator.index,
       revision: iterator.revision,
       locked: iterator.locked,
+      ancestors: iterator.ancestors,
     });
     if (
       iterator.index < 0 ||
@@ -1446,11 +1655,22 @@ export class Runtime {
       this.fail("Iterator vượt khỏi phạm vi [begin, end].");
     return iterator;
   }
-  private iter(cell: Cell, index: number, locked = false): RV {
+  private iter(
+    cell: Cell,
+    index: number,
+    locked = false,
+    ancestors?: Ref[],
+  ): RV {
     return {
       type: "iterator",
       value: null,
-      iterator: { cell, index, locked, revision: cell.revision ?? 0 },
+      iterator: {
+        cell,
+        index,
+        locked: locked || containerKind(cell.type) === "set",
+        ancestors,
+        revision: cell.revision ?? 0,
+      },
     };
   }
   private asIterator(value: RV): Iterator {
@@ -1520,12 +1740,24 @@ export class Runtime {
   }
   private construct(type: DataType, args: RV[], pos: Position): RV {
     const kind = containerKind(type);
+    if (isPair(type)) {
+      if (args.length === 0) return this.zero(type);
+      if (args.length === 1 && args[0].type === type)
+        return { type, value: this.cast(args[0], type) };
+      if (args.length !== 2) this.fail("pair cần 2 đối số.", pos);
+      return {
+        type,
+        value: args.map((v, i) => this.pack(v, templateArgs(type)[i])),
+      };
+    }
     if (!kind) {
       if (args.length !== 1)
         this.fail("Chuyển kiểu bằng ngoặc cần đúng một đối số.", pos);
       return { type, value: this.cast(args[0], type) };
     }
     if (kind !== "vector") {
+      if (args.length === 1 && args[0].type === type)
+        return { type, value: this.cast(args[0], type) };
       if (args.length)
         this.fail(
           "stack, queue và priority_queue hiện hỗ trợ khởi tạo rỗng.",
@@ -1543,12 +1775,8 @@ export class Runtime {
       const values = this.sequence(range.cell).slice(range.first, range.last);
       return {
         type,
-        value: values.map(
-          (v) =>
-            this.cast(
-              { type: range.element, value: v },
-              elementType(type),
-            ) as Atom,
+        value: values.map((v) =>
+          this.pack({ type: range.element, value: v }, elementType(type)),
         ),
       };
     }
@@ -1557,12 +1785,13 @@ export class Runtime {
         "vector hỗ trợ vector(n), vector(n, value), bản sao hoặc khoảng iterator.",
         pos,
       );
-    const n = this.countArgument(args[0]),
-      value = this.cast(
-        args[1] ?? this.zero(elementType(type)),
-        elementType(type),
-      ) as Atom;
-    return { type, value: Array<Atom>(n).fill(value) };
+    const n = this.countArgument(args[0]);
+    return {
+      type,
+      value: Array.from({ length: n }, () =>
+        this.pack(args[1] ?? this.zero(elementType(type)), elementType(type)),
+      ),
+    };
   }
   private grow(cell: Cell, n: number, invalidFrom: number) {
     if (n > 256) this.fail("Kích thước container vượt giới hạn 256 phần tử.");
@@ -1570,6 +1799,174 @@ export class Runtime {
     if (reallocate)
       cell.capacity = Math.min(256, Math.max(n, (cell.capacity ?? 0) * 2, 1));
     this.invalidate(cell, reallocate ? 0 : invalidFrom);
+  }
+  private mapRef(base: Ref, key: RV, create: boolean): Ref {
+    const cell = base.cell,
+      [keyType, mappedType] = templateArgs(cell.type),
+      values = this.sequence(cell);
+    const wanted = { type: keyType, value: this.cast(key, keyType) };
+    let i = values.findIndex(
+      (v) =>
+        this.compare(
+          this.unpack({
+            type: keyType,
+            value: (
+              this.unpack({ type: elementType(cell.type), value: v })
+                .value as Atom[]
+            )[0],
+          }),
+          wanted,
+        ) === 0,
+    );
+    if (create && base.locked)
+      this.fail("Không thể dùng [] với map const; hãy dùng at().");
+    if (i < 0) {
+      if (!create) this.fail("map.at(): không tìm thấy khóa.");
+      this.mutable(base);
+      if (values.length >= 256)
+        this.fail("Container vượt giới hạn 256 phần tử.");
+      const entry = this.pack(
+        {
+          type: "initializer",
+          value: [
+            this.pack(wanted, keyType),
+            this.pack(this.zero(mappedType), mappedType),
+          ],
+          items: [wanted, this.zero(mappedType)],
+        },
+        elementType(cell.type),
+      );
+      if (!this.boxed(entry)) this.fail("Entry map không hợp lệ.");
+      entry.cell.readonlyFirst = true;
+      values.push(entry);
+      values.sort((a, b) =>
+        this.compare(
+          this.unpack({
+            type: keyType,
+            value: (
+              this.unpack({ type: elementType(cell.type), value: a })
+                .value as Atom[]
+            )[0],
+          }),
+          this.unpack({
+            type: keyType,
+            value: (
+              this.unpack({ type: elementType(cell.type), value: b })
+                .value as Atom[]
+            )[0],
+          }),
+        ),
+      );
+      i = values.indexOf(entry);
+      this.invalidate(cell, 0);
+      this.budget();
+      this.emit(
+        this.current,
+        "library-index",
+        `Thêm khóa ${this.show(wanted.value)} vào ${cell.name} với giá trị mặc định.`,
+      );
+    }
+    const entry = values[i];
+    if (!this.boxed(entry)) this.fail("Entry map không hợp lệ.");
+    return {
+      cell: entry.cell,
+      index: 1,
+      locked: base.locked,
+      ancestors: [
+        ...(base.ancestors ?? []),
+        { cell, index: i, revision: cell.revision ?? 0 },
+      ],
+    };
+  }
+  private orderedMethod(
+    e: Extract<Expr, { kind: "method" }>,
+    base: Ref,
+    args: RV[],
+  ): RV {
+    const cell = base.cell,
+      values = this.sequence(cell),
+      kind = containerKind(cell.type),
+      type = elementType(cell.type),
+      keyType = templateArgs(cell.type)[0];
+    const key = (v: Atom) =>
+      kind === "map"
+        ? this.unpack({
+            type: keyType,
+            value: (this.unpack({ type, value: v }).value as Atom[])[0],
+          })
+        : this.unpack({ type: keyType, value: v });
+    const end = () =>
+      this.iter(cell, values.length, !!base.locked, base.ancestors);
+    if (e.name === "size")
+      return { type: "size_t", value: BigInt(values.length) };
+    if (e.name === "empty") return { type: "bool", value: values.length === 0 };
+    if (e.name === "begin")
+      return this.iter(cell, 0, !!base.locked, base.ancestors);
+    if (e.name === "end") return end();
+    if (e.name === "at") return this.read(this.mapRef(base, args[0], false));
+    if (e.name === "clear") {
+      values.length = 0;
+      this.invalidate(cell, 0);
+      this.emit(e, "library-clear", `Xóa ${cell.name}.`);
+      return { type: "void", value: null };
+    }
+    const insertion = e.name === "insert";
+    const value = insertion ? this.pack(args[0], type) : undefined;
+    const wanted = insertion
+      ? key(value!)
+      : { type: keyType, value: this.cast(args[0], keyType) };
+    const found = values.findIndex((v) => this.compare(key(v), wanted) === 0);
+    if (e.name === "count")
+      return { type: "size_t", value: found < 0 ? 0n : 1n };
+    if (e.name === "find")
+      return found < 0
+        ? end()
+        : this.iter(cell, found, !!base.locked, base.ancestors);
+    if (e.name === "lower_bound" || e.name === "upper_bound") {
+      const i = values.findIndex((v) =>
+        e.name === "lower_bound"
+          ? this.compare(key(v), wanted) >= 0
+          : this.compare(key(v), wanted) > 0,
+      );
+      return i < 0 ? end() : this.iter(cell, i, !!base.locked, base.ancestors);
+    }
+    if (e.name === "erase") {
+      if (found >= 0) {
+        values.splice(found, 1);
+        this.invalidate(cell, 0);
+      }
+      this.emit(
+        e,
+        "library-erase",
+        `Xóa khóa ${this.show(wanted.value)} khỏi ${cell.name}; số phần tử xóa ${found < 0 ? 0 : 1}.`,
+      );
+      return { type: "size_t", value: found < 0 ? 0n : 1n };
+    }
+    if (insertion) {
+      let i = found;
+      if (i < 0) {
+        if (values.length >= 256)
+          this.fail("Container vượt giới hạn 256 phần tử.");
+        if (kind === "map" && this.boxed(value))
+          value.cell.readonlyFirst = true;
+        values.push(value!);
+        values.sort((a, b) => this.compare(key(a), key(b)));
+        i = values.indexOf(value!);
+        this.invalidate(cell, 0);
+      }
+      this.budget();
+      this.emit(
+        e,
+        "library-insert",
+        `${found < 0 ? "Thêm" : "Đã có"} khóa ${this.show(wanted.value)} trong ${cell.name}; size = ${values.length}.`,
+      );
+      const it = this.iter(cell, i, !!base.locked, base.ancestors);
+      return {
+        type: "pair<iterator,bool>",
+        value: [this.pack(it, "iterator"), found < 0],
+      };
+    }
+    return this.fail("Phương thức chưa được hỗ trợ.", e);
   }
   private method(e: Extract<Expr, { kind: "method" }>): RV {
     const target = this.eval(e.target),
@@ -1595,6 +1992,8 @@ export class Runtime {
       element = cell.type === "string" ? "char" : elementType(cell.type),
       args = e.args.map((a) => this.eval(a)),
       oldSize = values.length;
+    if (kind === "map" || kind === "set")
+      return this.orderedMethod(e, base, args);
     if (e.name === "size" || e.name === "length" || e.name === "capacity")
       return {
         type: "size_t",
@@ -1610,6 +2009,7 @@ export class Runtime {
         cell,
         e.name === "begin" ? 0 : values.length,
         !!base.locked,
+        base.ancestors,
       );
     if (["front", "back", "top", "at"].includes(e.name)) {
       if (!values.length)
@@ -1627,6 +2027,7 @@ export class Runtime {
         index,
         revision: cell.revision ?? 0,
         locked: base.locked || kind === "priority_queue",
+        ancestors: base.ancestors,
       });
     }
     if (e.name === "substr") {
@@ -1655,12 +2056,17 @@ export class Runtime {
             : "Container vượt giới hạn 256 phần tử.",
           e,
         );
-      const value = this.cast(args[0], element) as Atom;
+      const value = this.pack(args[0], element);
       if (kind === "vector") this.grow(cell, values.length + 1, values.length);
       else this.invalidate(cell, 0);
       values.push(value);
       if (kind === "priority_queue")
-        this.heapifyUp(values, values.length - 1, element);
+        this.heapifyUp(
+          values,
+          values.length - 1,
+          element,
+          heapIsMin(cell.type),
+        );
       explanation = `Thêm ${this.show(value)} vào ${cell.name}; size từ ${oldSize} thành ${values.length}.`;
     } else if (e.name === "pop_back" || e.name === "pop") {
       if (!values.length) this.fail("Không thể pop container rỗng.", e);
@@ -1671,7 +2077,7 @@ export class Runtime {
         const last = values.pop()!;
         if (values.length) {
           values[0] = last;
-          this.heapifyDown(values, 0, element);
+          this.heapifyDown(values, 0, element, heapIsMin(cell.type));
         }
       } else removed = values.pop()!;
       this.invalidate(cell, kind === "vector" ? values.length : 0);
@@ -1689,10 +2095,11 @@ export class Runtime {
       explanation = `Dự trữ capacity mô phỏng của ${cell.name}: ${cell.capacity ?? 0}; size không đổi.`;
     } else if (e.name === "resize") {
       const n = this.countArgument(args[0]),
-        value = this.cast(args[1] ?? this.zero(element), element) as Atom;
+        value = this.pack(args[1] ?? this.zero(element), element);
       if (n > values.length) {
         this.grow(cell, n, values.length);
-        while (values.length < n) values.push(value);
+        while (values.length < n)
+          values.push(this.pack({ type: element, value }, element));
       } else if (n < values.length) {
         values.length = n;
         this.invalidate(cell, n);
@@ -1704,12 +2111,10 @@ export class Runtime {
         const r = this.range(args[0], args[1]);
         assigned = this.sequence(r.cell)
           .slice(r.first, r.last)
-          .map(
-            (v) => this.cast({ type: r.element, value: v }, element) as Atom,
-          );
+          .map((v) => this.pack({ type: r.element, value: v }, element));
       } else
-        assigned = Array<Atom>(this.countArgument(args[0])).fill(
-          this.cast(args[1], element) as Atom,
+        assigned = Array.from({ length: this.countArgument(args[0]) }, () =>
+          this.pack(args[1], element),
         );
       if (assigned.length > 256)
         this.fail("Container vượt giới hạn 256 phần tử.", e);
@@ -1723,11 +2128,11 @@ export class Runtime {
         this.fail("Iterator insert phải thuộc vector đích.", e);
       if (values.length >= 256)
         this.fail("Container vượt giới hạn 256 phần tử.", e);
-      const value = this.cast(args[1], element) as Atom;
+      const value = this.pack(args[1], element);
       const index = at.index;
       this.grow(cell, values.length + 1, index);
       values.splice(index, 0, value);
-      result = this.iter(cell, index, !!base.locked);
+      result = this.iter(cell, index, !!base.locked, base.ancestors);
       explanation = `Chèn ${this.show(value)} tại ${cell.name}[${index}].`;
     } else if (e.name === "erase") {
       const at = this.asIterator(args[0]),
@@ -1743,7 +2148,7 @@ export class Runtime {
         this.fail("Khoảng erase không hợp lệ.", e);
       const removed = values.splice(at.index, end.index - at.index);
       if (removed.length) this.invalidate(cell, at.index);
-      result = this.iter(cell, at.index, !!base.locked);
+      result = this.iter(cell, at.index, !!base.locked, base.ancestors);
       explanation = `Xóa ${removed.length} phần tử từ vị trí ${at.index} trong ${cell.name}.`;
     }
     if (cell.type === "string") {
@@ -1771,7 +2176,12 @@ export class Runtime {
         ? -1
         : 1;
   }
-  private heapifyUp(values: Atom[], index: number, type: DataType) {
+  private heapifyUp(
+    values: Atom[],
+    index: number,
+    type: DataType,
+    min = false,
+  ) {
     while (index > 0) {
       this.guard(this.current);
       const parent = Math.floor((index - 1) / 2);
@@ -1779,14 +2189,21 @@ export class Runtime {
         this.compare(
           { type, value: values[parent] },
           { type, value: values[index] },
-        ) >= 0
+        ) *
+          (min ? -1 : 1) >=
+        0
       )
         break;
       [values[parent], values[index]] = [values[index], values[parent]];
       index = parent;
     }
   }
-  private heapifyDown(values: Atom[], index: number, type: DataType) {
+  private heapifyDown(
+    values: Atom[],
+    index: number,
+    type: DataType,
+    min = false,
+  ) {
     while (index * 2 + 1 < values.length) {
       this.guard(this.current);
       let child = index * 2 + 1;
@@ -1795,14 +2212,18 @@ export class Runtime {
         this.compare(
           { type, value: values[child + 1] },
           { type, value: values[child] },
-        ) > 0
+        ) *
+          (min ? -1 : 1) >
+          0
       )
         child++;
       if (
         this.compare(
           { type, value: values[index] },
           { type, value: values[child] },
-        ) >= 0
+        ) *
+          (min ? -1 : 1) >=
+        0
       )
         break;
       [values[index], values[child]] = [values[child], values[index]];
@@ -1819,6 +2240,7 @@ export class Runtime {
       first: first.index,
       last: last.index,
       locked: first.locked || last.locked,
+      ancestors: first.ancestors,
       element:
         first.cell.type === "string" ? "char" : elementType(first.cell.type),
     };
@@ -1851,17 +2273,26 @@ export class Runtime {
           pos,
         );
     };
+    if (name === "make_pair") {
+      arity(2);
+      const type = `pair<${args[0].type},${args[1].type}>` as DataType;
+      return this.construct(type, args, pos);
+    }
     if (name === "begin" || name === "end") {
       arity(1);
       if (!args[0].ref)
         this.fail("begin/end cần mảng hoặc vector có tên.", pos);
       const r = this.validate(args[0].ref);
-      if (containerKind(r.cell.type) && containerKind(r.cell.type) !== "vector")
+      if (
+        containerKind(r.cell.type) &&
+        !["vector", "map", "set"].includes(containerKind(r.cell.type)!)
+      )
         this.fail("begin/end không hỗ trợ adapter stack/queue.", pos);
       return this.iter(
         r.cell,
         name === "begin" ? 0 : this.sequence(r.cell).length,
         !!r.locked,
+        r.ancestors,
       );
     }
     if (name === "distance") {
@@ -1976,6 +2407,20 @@ export class Runtime {
           : this.range(args[0], args[1]),
       values = this.sequence(r.cell),
       type = r.element;
+    if (
+      ["map", "set"].includes(containerKind(r.cell.type) ?? "") &&
+      [
+        "sort",
+        "stable_sort",
+        "reverse",
+        "rotate",
+        "fill",
+        "iota",
+        "unique",
+        "remove",
+      ].includes(name)
+    )
+      this.fail("Thuật toán này không hỗ trợ iterator map/set.", pos);
     const read = (i: number): RV => {
       this.guard(pos);
       this.accesses.push({ name: r.cell.name, index: i, mode: "read" });
@@ -1984,8 +2429,13 @@ export class Runtime {
       return { type, value };
     };
     const write = (i: number, v: RV) => {
-      this.mutable({ cell: r.cell, index: i, locked: r.locked });
-      const value = this.cast(v, type) as Atom;
+      this.mutable({
+        cell: r.cell,
+        index: i,
+        locked: r.locked,
+        ancestors: r.ancestors,
+      });
+      const value = this.pack(v, type);
       values[i] = value;
       this.accesses.push({ name: r.cell.name, index: i, mode: "write" });
       if (r.cell.type === "string") r.cell.value = values.join("");
@@ -2037,7 +2487,12 @@ export class Runtime {
       rotated.forEach((v, i) => write(r.first + i, { type, value: v }));
       return finish(
         "Xoay khoảng dữ liệu quanh iterator middle.",
-        this.iter(r.cell, r.first + r.last - middle.index, !!r.locked),
+        this.iter(
+          r.cell,
+          r.first + r.last - middle.index,
+          !!r.locked,
+          r.ancestors,
+        ),
       );
     }
     if (name === "fill" || name === "iota") {
@@ -2073,7 +2528,7 @@ export class Runtime {
           if (name === "find")
             return finish(
               `Tìm thấy ở vị trí ${i}.`,
-              this.iter(r.cell, i, !!r.locked),
+              this.iter(r.cell, i, !!r.locked, r.ancestors),
             );
         }
       }
@@ -2094,7 +2549,7 @@ export class Runtime {
       }
       return finish(
         `Vị trí ${name}: ${best}.`,
-        this.iter(r.cell, best, !!r.locked),
+        this.iter(r.cell, best, !!r.locked, r.ancestors),
       );
     }
     if (name === "is_sorted") {
@@ -2124,7 +2579,7 @@ export class Runtime {
       }
       return finish(
         `${name} dồn phần tử, trả về logical end = ${end}; size chưa đổi. Dùng erase để xóa phần đuôi.`,
-        this.iter(r.cell, end, !!r.locked),
+        this.iter(r.cell, end, !!r.locked, r.ancestors),
       );
     }
     let left = r.first,

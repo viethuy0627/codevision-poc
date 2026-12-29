@@ -8,16 +8,18 @@ export type ScalarType =
   | "char"
   | "string"
   | "void";
-export type ContainerKind = "vector" | "stack" | "queue" | "priority_queue";
+export type ContainerKind =
+  "vector" | "stack" | "queue" | "priority_queue" | "map" | "set";
 export type DataType =
   | ScalarType
-  | `${ContainerKind}<${ScalarType}>`
+  | `${ContainerKind | "pair"}<${string}>`
   | "auto"
   | "iterator"
   | "initializer"
   | "comparator"
   | "function";
 export type Scalar = number | string | boolean | null;
+export type SnapshotValue = Scalar | SnapshotValue[];
 export interface Position {
   line: number;
   column: number;
@@ -31,6 +33,7 @@ export type Expr = Position &
     | { kind: "index"; target: Expr; index: Expr }
     | { kind: "call"; name: string; args: Expr[] }
     | { kind: "method"; target: Expr; name: string; args: Expr[] }
+    | { kind: "member"; target: Expr; name: string }
     | { kind: "construct"; type: DataType; args: Expr[]; list?: boolean }
     | { kind: "list"; items: Expr[] }
     | { kind: "sequence"; items: Expr[] }
@@ -82,13 +85,14 @@ export interface Variable {
   id: string;
   name: string;
   type: string;
-  value: Scalar | Scalar[];
+  value: SnapshotValue;
   scope: string;
   address: string;
   container?: ContainerKind;
   capacity?: number;
   referenceTo?: string;
   readonly?: boolean;
+  heapOrder?: "min" | "max";
 }
 export interface Frame {
   id: number;

@@ -49,6 +49,12 @@ import { CodeEditor } from "./Editor";
 import { examples } from "./examples";
 import { ContainerView } from "./ContainerView";
 import { LibraryReference } from "./LibraryReference";
+import { Debugger } from "./Debugger";
+import { hitsBreakpoint } from "./debug";
+import { Toolbox } from "./Toolbox";
+import { displayValue } from "./display";
+import { CollectionView } from "./CollectionView";
+import { StructureInspector } from "./StructureInspector";
 import type { RunResult, TraceStep, Variable } from "./engine/types";
 import type { SourceDiagnostic } from "./engine/diagnostics";
 const Assistant = lazy(() => import("./ai/Assistant"));
@@ -74,15 +80,7 @@ const write = (key: string, value: unknown) => {
     return false;
   }
 };
-const format = (v: Variable["value"], type?: string) =>
-  v === null
-    ? "?"
-    : Array.isArray(v)
-      ? `[${v.map((x) => (x === null ? "?" : x)).join(", ")}]`
-      : typeof v === "string" &&
-          !/^(const )?(long long|size_t)( &)?$/.test(type ?? "")
-        ? JSON.stringify(v)
-        : String(v);
+const format = displayValue;
 const stored = read<{ code: string; input: string; example: string } | null>(
   "cv-draft",
   null,
@@ -103,7 +101,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => read("cv-theme", "dark")),
     [tab, setTab] = useState("variables"),
     [modal, setModal] = useState<
-      "library" | "reference" | "saved" | "help" | null
+      "library" | "reference" | "saved" | "help" | "tools" | null
     >(null),
     [search, setSearch] = useState("");
   const [saved, setSaved] = useState<Saved[]>(() => read("cv-saved", [])),
@@ -113,6 +111,7 @@ export default function App() {
     [consoleOpen, setConsoleOpen] = useState(true),
     [viewMode, setViewMode] = useState("bars");
   const [selectedData, setSelectedData] = useState("");
+  const [breakpoints, setBreakpoints] = useState<number[]>([]);
   const worker = useRef<Worker | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     fileInput = useRef<HTMLInputElement>(null),
@@ -201,12 +200,14 @@ export default function App() {
             setPlaying(false);
             return i;
           }
+          if (hitsBreakpoint(steps[i], steps[i + 1], breakpoints))
+            setPlaying(false);
           return i + 1;
         }),
       1000 / speed,
     );
     return () => clearInterval(id);
-  }, [playing, speed, steps.length]);
+  }, [playing, speed, steps, breakpoints]);
   useEffect(() => {
     if (!write("cv-draft", { code, input, example: exampleId }))
       setNotice(
@@ -234,6 +235,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const edit = (value: string) => {
+    if (value !== code) setBreakpoints([]);
     setCode(value);
     if (value !== code) {
       stop();
@@ -242,6 +244,7 @@ export default function App() {
     }
   };
   const loadExample = (id: string) => {
+    setBreakpoints([]);
     const e = examples.find((e) => e.id === id)!;
     if (
       (code !== example.code || input !== example.input) &&
@@ -275,6 +278,33 @@ export default function App() {
   const jump = (n: number) => {
     setPlaying(false);
     setIndex(Math.max(0, Math.min(steps.length - 1, n)));
+  };
+  const loadCode = (source: string, stdin: string) => {
+    if (
+      code !== source &&
+      !saved.some((s) => s.code === code && s.input === input)
+    ) {
+      const list = [
+        {
+          id: crypto.randomUUID(),
+          name: `Bản nháp · ${example.name}`,
+          code,
+          input,
+          date: new Date().toLocaleString("vi-VN"),
+        },
+        ...saved,
+      ];
+      if (!write("cv-saved", list)) {
+        setNotice("Không thể sao lưu bản nháp. Hãy xuất code trước.");
+        return;
+      }
+      setSaved(list);
+    }
+    setBreakpoints([]);
+    setCode(source);
+    setInput(stdin);
+    setModal(null);
+    execute(source, stdin, false);
   };
   const play = () => {
     if (!result) {
@@ -416,6 +446,10 @@ export default function App() {
             <FolderOpen size={18} /> Code đã lưu{" "}
             <span className="count">{saved.length}</span>
           </button>
+          <button className="nav-item" onClick={() => setModal("tools")}>
+            <BookOpen size={18} />
+            Bàn học &amp; công cụ
+          </button>
           <div className="sidebar-divider" />
           <div className="nav-label">LỘ TRÌNH CỦA BẠN</div>
           <div className="learning">
@@ -503,6 +537,14 @@ export default function App() {
                 </select>
               </div>
               <div className="toolbar-spacer" />
+              <button
+                className="icon-button"
+                aria-label="Mở bàn học và công cụ"
+                title="Test case, bài tập, so sánh và sao lưu"
+                onClick={() => setModal("tools")}
+              >
+                <BookOpen size={16} />
+              </button>
               <button
                 className="icon-button"
                 title="Tra cứu C++ / STL"
@@ -604,6 +646,14 @@ export default function App() {
                   errorLine={result?.error?.line}
                   onDiagnostics={setDiagnostics}
                   onCursorChange={setCursor}
+                  breakpoints={breakpoints}
+                  onBreakpointToggle={(line) =>
+                    setBreakpoints((xs) =>
+                      xs.includes(line)
+                        ? xs.filter((x) => x !== line)
+                        : [...xs, line].sort((a, b) => a - b),
+                    )
+                  }
                 />
                 <div className="editor-footer">
                   <span>
@@ -715,22 +765,29 @@ export default function App() {
                         )}
                         {arrays
                           .filter((v) => v.id === activeData)
-                          .map((v) =>
-                            v.container && v.container !== "vector" ? (
-                              <ContainerView
-                                key={v.id}
-                                variable={v}
-                                step={step}
-                              />
-                            ) : (
-                              <ArrayView
-                                key={v.id}
-                                variable={v}
-                                step={step}
-                                mode={viewMode}
-                              />
-                            ),
-                          )}
+                          .map((v) => (
+                            <StructureInspector
+                              key={v.id}
+                              variable={v}
+                              step={step}
+                            >
+                              {["map", "set"].includes(v.container ?? "") ||
+                              (v.type.includes("pair<") && !v.container) ||
+                              (v.container === "vector" &&
+                                Array.isArray(v.value) &&
+                                v.value.some(Array.isArray)) ? (
+                                <CollectionView variable={v} />
+                              ) : v.container && v.container !== "vector" ? (
+                                <ContainerView variable={v} step={step} />
+                              ) : (
+                                <ArrayView
+                                  variable={v}
+                                  step={step}
+                                  mode={viewMode}
+                                />
+                              )}
+                            </StructureInspector>
+                          ))}
                       </>
                     ) : (
                       <div className="scalar-diagram">
@@ -958,6 +1015,14 @@ export default function App() {
                 </div>
               </section>
             </div>
+            <Debugger
+              steps={steps}
+              index={index}
+              breakpoints={breakpoints}
+              onBreakpoints={setBreakpoints}
+              cursorLine={cursor.line}
+              onJump={jump}
+            />
             <div className="playback">
               <div className="playback-buttons">
                 <button
@@ -1200,9 +1265,11 @@ export default function App() {
                 ? "Thư viện bài mẫu"
                 : modal === "saved"
                   ? "Code đã lưu"
-                  : modal === "reference"
-                    ? "Tra cứu C++ / STL"
-                    : "Hướng dẫn và cú pháp"
+                  : modal === "tools"
+                    ? "Bàn học và công cụ"
+                    : modal === "reference"
+                      ? "Tra cứu C++ / STL"
+                      : "Hướng dẫn và cú pháp"
             }
           >
             <div className="modal-title">
@@ -1216,9 +1283,11 @@ export default function App() {
                     ? "Thư viện bài mẫu"
                     : modal === "saved"
                       ? "Code đã lưu"
-                      : modal === "reference"
-                        ? "Tra cứu C++ / STL"
-                        : "Bắt đầu với CodeVision"}
+                      : modal === "tools"
+                        ? "Bàn học và công cụ"
+                        : modal === "reference"
+                          ? "Tra cứu C++ / STL"
+                          : "Bắt đầu với CodeVision"}
                 </h2>
               </div>
               <button
@@ -1229,6 +1298,19 @@ export default function App() {
                 <X size={21} />
               </button>
             </div>
+            {modal === "tools" && (
+              <Toolbox
+                code={code}
+                input={input}
+                expected={code === example.code ? example.expected : ""}
+                onLoad={loadCode}
+                onVisualize={(stdin) => {
+                  setInput(stdin);
+                  setModal(null);
+                  execute(code, stdin, false);
+                }}
+              />
+            )}
             {modal === "reference" && (
               <>
                 <div className="search-box">
@@ -1420,20 +1502,21 @@ export default function App() {
                     truy cập ký tự giới hạn ASCII. cin string đọc một từ.
                   </li>
                   <li>
-                    vector, stack, queue, priority_queue; sort, reverse,
-                    lower_bound, unique, accumulate, iota và các hàm khác trong
-                    Tra cứu C++ / STL. #include &lt;bits/stdc++.h&gt; hoặc từng
-                    header được hỗ trợ; using namespace std hoặc std::.
+                    vector lồng nhau, pair, map, set, stack, queue,
+                    priority_queue/min heap; sort, reverse, lower_bound, unique,
+                    accumulate, iota và các hàm khác trong Tra cứu C++ / STL.
+                    #include &lt;bits/stdc++.h&gt; hoặc từng header được hỗ trợ;
+                    using namespace std hoặc std::.
                   </li>
                 </ul>
                 <h3>3. Giới hạn cần biết</h3>
                 <p>
                   Chưa hỗ trợ con trỏ tổng quát, struct/class, template tùy ý,
-                  map/set, container lồng nhau, mảng nhiều chiều, truyền mảng
-                  thô vào hàm, toán tử bit, ternary, static_cast, unsigned int,
-                  ký pháp số mũ và macro. Dùng vector để truyền dãy số vào hàm.
-                  Kích thước mảng biểu thức là tiện ích của interpreter; C++
-                  chuẩn chỉ chấp nhận hằng số ở vị trí đó.
+                  unordered_map/deque, mảng thô nhiều chiều, truyền mảng thô vào
+                  hàm, toán tử bit, ternary, static_cast, unsigned int, ký pháp
+                  số mũ và macro. Dùng vector để truyền dãy số vào hàm. Kích
+                  thước mảng biểu thức là tiện ích của interpreter; C++ chuẩn
+                  chỉ chấp nhận hằng số ở vị trí đó.
                 </p>
                 <p>
                   Thứ tự đánh giá được cố định từ trái sang phải trong

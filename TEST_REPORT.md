@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử
 
+## Cập nhật Bàn học, cấu trúc lồng nhau và duy trì dữ liệu
+
+- **247/247** unit/integration pass local. **28 bài mẫu + 45 trường hợp hợp lệ** có stdout khớp g++ C++17, gồm vector lồng nhau, pair/map/set/min heap, arrow iterator, bản sao độc lập và chuyển entry map sang pair tường minh. Không suy rộng thành tương đương toàn bộ C++17.
+- **40/40** E2E pass trên production preview, 20 desktop + 20 mobile Chromium. Ca mới kiểm tra bộ test nhiều input/diff, dừng Worker và phục hồi, bài tập/gợi ý/chấm chuẩn/tiến độ qua reload, so sánh C++ thật, breakpoint/step/watch/prediction, hình Graph/Linked List/BST và gợi ý editor/JSON backup/restore giữ bản nháp.
+- 5 lời giải thực hành được chạy qua 15 ca chuẩn; 4 thuật toán so sánh được kiểm tra với dãy rỗng, một phần tử, trùng/âm, đảo ngược và xen kẽ. Bộ đếm ghi/so sánh có kiểm tra riêng. Merge Sort giới hạn 10 phần tử để giữ lịch sử trong ngân sách hiện tại.
+- Guard mới: tổng ô dữ liệu đệ quy, iterator/reference ở lớp con sau khi cha reserve, const key của map kể cả auto copy/range-for, immutable set, map.at thiếu khóa, từ chối ghi/sort khoảng map/set. Runtime và kiểm tra tĩnh vẫn là tập con, CV/type system chưa thay thế compiler.
+- Backup kiểm tra schema/giới hạn trước khi ghi, giữ draft cũ khi import và rollback các khóa gốc khi ghi thất bại. Regression test trình duyệt chờ reload khôi phục xong trước khi đọc localStorage, tránh lỗi navigation race của ca đầu.
+- Lint, type-check, production build pass; audit **0 vulnerabilities**. Thêm dependency trực tiếp @codemirror/autocomplete (đã có trong dependency tree trước đó), không thêm dịch vụ trả phí/backend. Đã xem screenshot desktop/mobile của graph và trang so sánh.
+- Giới hạn công khai: debugger phát lại trace; hình Linked List/BST dùng chỉ số, chưa có struct/pointer C++ tổng quát; map/set mô phỏng bằng dãy có thứ tự, invalidation bảo thủ; chưa đo conformance/hiệu năng toàn bộ STL. Mobile là Chromium giả lập, chưa phải Safari/iOS vật lý. AI UI/privacy vẫn được kiểm tra, không tải/chạy lại model GPU cho đợt sửa C++/bàn học này.
+
+Hướng dẫn: [LEARNING.md](LEARNING.md), [MAINTENANCE.md](MAINTENANCE.md). Workflow tiếp tục kiểm tra trước deploy và E2E trực tiếp trên URL công khai sau deploy.
+
 ## Cập nhật DSA / STL
 
 - **179/179** unit/integration pass local; compiler integration chạy g++ C++17 thật, stdout của **22 bài mẫu + 28 trường hợp STL** khớp interpreter. Các trường hợp bổ sung bao gồm vector copy/reference, thay đổi kích thước, sort/bounds/unique/remove, iterator, raw array, adapter, string ASCII và số nguyên 64 bit ngoài miền chính xác của Number.

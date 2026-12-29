@@ -1,5 +1,7 @@
 # Triển khai và vận hành
 
+Hướng dẫn tồn tại lâu dài, xuất/khôi phục dữ liệu và chuyển hosting: [MAINTENANCE.md](MAINTENANCE.md). Website tĩnh không cần máy cá nhân chạy liên tục; dữ liệu học tập trong localStorage cần bản JSON riêng.
+
 - Website đã triển khai và xác minh: https://viethuy0627.github.io/codevision-poc/
 - Repository riêng public: https://github.com/viethuy0627/codevision-poc
 - Workflow: `.github/workflows/pages.yml`.

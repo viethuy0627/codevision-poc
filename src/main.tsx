@@ -4,6 +4,7 @@ import App from "./App";
 import "./style.css";
 import "./vscode-theme.css";
 import "./ai/assistant.css";
+import "./learning.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

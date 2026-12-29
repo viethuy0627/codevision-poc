@@ -36,6 +36,16 @@ Không gửi source/input lên server. localStorage giữ draft, snippet, theme;
 
 AI tùy chọn dùng `src/ai/Assistant.tsx` (lazy UI), `ai.worker.ts` (WebLLM local GPU), context/model/network modules. Không tải model khi chỉ mở website/drawer. Network cho AI chỉ GET/HEAD tệp công khai đã ghim; code và prompt không ra máy chủ. CSP cho phép WASM và kết nối tới kho model/CDN cần thiết. Worker model ~6 MB được loại khỏi shell precache và chỉ tải khi người dùng chọn. Model weights không nằm trong build. Xem AI_LOCAL.md.
 
+## Bàn học, compound cells và replay debugger
+
+Các phần tử compound chứa typed child cell riêng. Cast/copy clone đệ quy để vector(n,row), assign(n,row) và truyền giá trị không chia sẻ hàng ngoài ý muốn. Tham chiếu/iterator tới child giữ ancestry của các container cha; validation kiểm tra revision ở mỗi lớp. Pair có slot type riêng và metadata khóa const cho entry map, gồm auto copy/range-for. Map/set dùng sequence sắp xếp để mô phỏng logic API; không mô phỏng cân bằng cây hoặc bảo đảm độ phức tạp của STL thực. Invalidation map/set bảo thủ hơn chuẩn, công khai trong tài liệu. Snapshot serialize đệ quy, không chứa child-cell object hay vòng tham chiếu.
+
+`debug.ts` tìm snapshot kế tiếp theo dòng, frame ID và depth. `Debugger.tsx` điều khiển phát lại, điểm dừng, watch và dự đoán. Worker vẫn tạo trace trước, không tạm dừng process native hoặc cho thay đổi state giữa chừng. CodeMirror gutter nhận breakpoint qua StateEffect; thay source xóa breakpoint. Completion là source riêng, dùng AST khi parse được và mẫu khai báo khi đang viết dở; không chạy code.
+
+`run-client.ts` tạo Worker độc lập cho mỗi ca, AbortSignal và watchdog terminate. `Toolbox.tsx` chạy suite tuần tự, không giữ mọi trace trong bộ nhớ; chỉ giữ output/kết quả, tạo lại trace khi người học chọn xem một ca. Grading bài chuẩn độc lập với test tự sửa. `learning.ts` chứa đề, gợi ý, starter, test và code thuật toán so sánh; mọi bộ đếm so sánh/ghi nằm trong code C++ có thể xem được. `workspace.ts` kiểm tra backup trước khi ghi, merge snippet theo code/input, sửa ID trùng và rollback các khóa được quản lý nếu lỗi ghi.
+
+`StructureInspector.tsx` ràng buộc rõ các biến để vẽ danh sách kề hoặc liên kết chỉ số, có giới hạn nút/cạnh; không suy đoán struct/pointer từ tên biến. `CollectionView.tsx` hiển thị compound snapshots, `display.ts` giữ định dạng kiểu khi số 64 bit serialize thành string. Tất cả tài nguyên mới được đưa vào shell offline; weights AI vẫn opt-in và không nằm trong backup.
+
 ## Mở rộng
 
 Thêm adapter thực thi thật trả RunResult theo schema hiện tại, cùng kiểm thử đối chiếu. Runtime lớn nên lazy-load. Chỉ thêm lựa chọn ngôn ngữ khi adapter hoạt động. Tiếp theo nên tách explanation/semantic analysis thành module riêng và bổ sung property-based differential tests.

@@ -124,7 +124,7 @@ describe("chẩn đoán và giới hạn an toàn", () => {
     ).toContain("float"));
   const failures: [string, string, string?][] = [
     ["int x = ;", "Cú pháp"],
-    ["vector<vector<int>> a;", "một chiều"],
+    ["vector<".repeat(9) + "int" + ">".repeat(9) + " a;", "8 lớp"],
     ["int a[2][3];", "nhiều chiều"],
     ["int a[1]={2}; cout<<a[1];", "nằm ngoài"],
     ["int x; cout<<x;", "chưa được khởi tạo"],

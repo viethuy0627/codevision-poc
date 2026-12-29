@@ -10,7 +10,7 @@ MVP dùng interpreter AST cho tập con C++, không phải compiler C++ hoàn ch
 
 ## Sử dụng
 
-Chọn một trong **22 bài mẫu**, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, vector, mảng, stack/queue, max heap, console, lịch sử và call stack đồng bộ theo snapshot.
+Chọn một trong **28 bài mẫu**, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, vector, mảng, stack/queue, max heap, console, lịch sử và call stack đồng bộ theo snapshot.
 
 Code được lưu tự động trên trình duyệt; mục Lưu hỗ trợ nhiều đoạn code, đổi tên và xóa. Import/export .cpp để chuyển thiết bị. Không xóa dữ liệu trình duyệt nếu chưa xuất bản sao. Offline hoạt động sau khi service worker cache đầy đủ tài nguyên bản production; lần tải đầu cần mạng.
 
@@ -26,7 +26,13 @@ Editor dùng bảng màu gần VS Code Dark+, font Consolas 16px trên desktop, 
 - `<numeric>`, `<cmath>`: accumulate, iota, gcd/lcm, abs/sqrt/pow. `long long` dùng số nguyên 64 bit chính xác, `size_t` không dấu 64 bit; hỗ trợ `auto`, `const`, tham chiếu, range-for và khai báo nhiều biến.
 - Bài mới: vector động/nhập liệu, sort + unique, prefix sum, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và truyền vector bằng tham chiếu.
 
-Các container hiện một chiều với phần tử cơ bản; chưa có `vector<vector<int>>`, map/set hoặc struct. Capacity là mô phỏng, các overload STL được hỗ trợ có giới hạn, string indexing chỉ ASCII. Xem [SUPPORTED_SYNTAX.md](SUPPORTED_SYNTAX.md). Các thư viện này tích hợp trong interpreter, không tải compiler hoặc dịch vụ bên ngoài. Khi đổi bài mẫu, bản sửa hiện tại được giữ trong Code đã lưu nếu chưa có bản trùng; nếu lưu thất bại thì giữ nguyên editor.
+Hỗ trợ vector lồng nhau, pair, map/set và min heap; struct/pointer C++ tổng quát chưa có. Capacity là mô phỏng, các overload STL được hỗ trợ có giới hạn, string indexing chỉ ASCII. Xem [SUPPORTED_SYNTAX.md](SUPPORTED_SYNTAX.md). Các thư viện này tích hợp trong interpreter, không tải compiler hoặc dịch vụ bên ngoài. Khi đổi bài mẫu, bản sửa hiện tại được giữ trong Code đã lưu nếu chưa có bản trùng; nếu lưu thất bại thì giữ nguyên editor.
+
+## Bàn học, debug và dữ liệu lâu dài
+
+Mở **Bàn học & công cụ** để chạy tối đa 10 test case, xem diff output, luyện 5 bài có gợi ý/test chuẩn/tiến độ, so sánh 4 thuật toán sắp xếp trên cùng dữ liệu, và xuất/khôi phục dữ liệu JSON. **Debug & dự đoán** có breakpoint trên gutter, bước vào/qua/thoát hàm, chạy tới dòng, theo dõi biến và câu hỏi từ trace. Editor có gợi ý Ctrl+Space và snippet for/if.
+
+Các bài mới có Graph từ danh sách kề thật, Linked List/BST bằng chỉ số, map/set và pair min heap. Website không cần bật máy cá nhân để tồn tại; hosting miễn phí phụ thuộc tài khoản, repository, chính sách và hạn mức. Xem [hướng dẫn học](LEARNING.md) và [duy trì/sao lưu](MAINTENANCE.md).
 
 ## Hỏi AI miễn phí về code
 

@@ -1,3 +1,6 @@
+import { displayValue } from "./display";
+import { elementType } from "./engine/library";
+import type { DataType, SnapshotValue } from "./engine/types";
 import type { TraceStep, Variable } from "./engine/types";
 
 export function ContainerView({
@@ -7,11 +10,18 @@ export function ContainerView({
   variable: Variable;
   step?: TraceStep;
 }) {
-  const values = variable.value as (number | string | boolean | null)[];
+  const values = variable.value as SnapshotValue[];
   const before = step?.before.find((v) => v.id === variable.id)?.value;
   const changed = (i: number) =>
     Array.isArray(before) && before[i] !== values[i];
-  const text = (i: number) => (values[i] === null ? "?" : String(values[i]));
+  const text = (i: number) =>
+    displayValue(
+      values[i],
+      elementType(
+        variable.type.replace(/^const /, "").replace(/ &$/, "") as DataType,
+      ),
+    );
+  const heapName = variable.heapOrder === "min" ? "Min heap" : "Max heap";
   const kind = variable.container;
   const heap = kind === "priority_queue";
   const stack = kind === "stack";
@@ -42,7 +52,7 @@ export function ContainerView({
             width={width}
             height={levels * 72}
             role="img"
-            aria-label={`Max heap ${variable.name}, top = ${text(0)}`}
+            aria-label={`${heapName} ${variable.name}, top = ${text(0)}`}
           >
             {nodes.map(
               (_, i) =>
@@ -108,7 +118,7 @@ export function ContainerView({
         {stack
           ? "LIFO · vào sau, ra trước"
           : heap
-            ? "Max heap · phần tử lớn nhất ở top"
+            ? `${heapName} · ${variable.heapOrder === "min" ? "nhỏ nhất" : "lớn nhất"} ở top`
             : "FIFO · vào trước, ra trước"}
       </div>
       {heap && values.length > 31 && (

@@ -1,3 +1,4 @@
+import { advancedExamples } from "./advanced-examples";
 export interface Example {
   id: string;
   name: string;
@@ -329,4 +330,5 @@ export const examples: Example[] = [
     expected: "12\n",
     code: "#include <bits/stdc++.h>\nusing namespace std;\n\nvoid doubleValues(vector<int>& values) {\n    for (int& x : values) x *= 2;\n}\n\nint total(const vector<int>& values) {\n    return accumulate(values.begin(), values.end(), 0);\n}\n\nint main() {\n    vector<int> values = {1, 2, 3};\n    doubleValues(values);\n    cout << total(values) << endl;\n    return 0;\n}",
   },
+  ...advancedExamples,
 ];

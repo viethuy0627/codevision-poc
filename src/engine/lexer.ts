@@ -151,6 +151,7 @@ export function tokenize(source: string): Token[] {
         "<<",
         ">>",
         "::",
+        "->",
       ].includes(two)
     ) {
       take();
