@@ -5,10 +5,11 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { examples } from "../src/examples";
 import { cppAdapter } from "../src/engine/runtime";
+import { differentialCases } from "./dsa-fixtures";
 const available =
   spawnSync("g++", ["--version"], { timeout: 5000 }).status === 0;
 it.skipIf(!available)(
-  "đối chiếu tất cả 10 bài mẫu với g++ C++17",
+  "đối chiếu tất cả bài mẫu với g++ C++17",
   () => {
     const dir = mkdtempSync(path.join(tmpdir(), "codevision-"));
     try {
@@ -38,4 +39,46 @@ it.skipIf(!available)(
     }
   },
   120000,
+);
+it.skipIf(!available)(
+  "đối chiếu STL, iterator và số nguyên 64 bit với g++ C++17",
+  () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "codevision-stl-"));
+    try {
+      const source = path.join(dir, "fixtures.cpp");
+      const binary = path.join(
+        dir,
+        process.platform === "win32" ? "fixtures.exe" : "fixtures",
+      );
+      writeFileSync(
+        source,
+        "#include <bits/stdc++.h>\nusing namespace std;\n" +
+          differentialCases
+            .map(([, body], i) => `void fixture${i}(){${body}}`)
+            .join("\n") +
+          `\nint main(){int choice;cin>>choice;switch(choice){${differentialCases.map((_, i) => `case ${i}:fixture${i}();break;`).join("")}}}`,
+      );
+      execFileSync(
+        "g++",
+        ["-std=c++17", "-Wall", "-Wextra", source, "-o", binary],
+        { timeout: 30000 },
+      );
+      for (const [i, [name, body, input]] of differentialCases.entries()) {
+        const native = execFileSync(binary, [], {
+          input: `${i}\n${input ?? ""}`,
+          timeout: 2000,
+          encoding: "utf8",
+        }).replace(/\r\n/g, "\n");
+        const r = cppAdapter.execute(
+          `#include <bits/stdc++.h>\nusing namespace std;int main(){${body}return 0;}`,
+          input ?? "",
+        );
+        expect(r.error, name).toBeUndefined();
+        expect(r.steps.at(-1)?.output, name).toBe(native);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  45000,
 );

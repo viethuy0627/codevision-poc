@@ -1,43 +1,107 @@
-# C++ được hỗ trợ trong MVP
+# C++ và thư viện DSA được hỗ trợ
 
-Đây là **tập con giáo dục**, không phải implementation chuẩn C++17. Chỉ quảng bá C++ đang chạy thật. Python, JavaScript, C, C# chưa hỗ trợ.
+CodeVision là **interpreter cho tập con giáo dục**, không phải implementation đầy đủ của C++17 hoặc toàn bộ STL. Chỉ C++ có bộ máy thực thi; không có compiler/backend bên ngoài. Header được chấp nhận không có nghĩa mọi API của header đó đều được hỗ trợ.
 
-## Hỗ trợ
+## Ngôn ngữ
 
-| Nhóm     | Cú pháp                                                                                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Điểm vào | `int main()` không tham số; main mặc định return 0                                                                                             |
-| Header   | `#include <iostream>`, `<string>`, `<algorithm>`; `using namespace std;`; tên `std::cout`, `std::cin`, `std::endl`, `std::string`, `std::swap` |
-| Kiểu     | int 32 bit có kiểm tra tràn; double/float; bool; char ASCII; string                                                                            |
-| Khai báo | Một biến mỗi câu lệnh; có/không initializer; biến local không khởi tạo bị báo lỗi khi đọc; global zero initialized; string mặc định rỗng       |
-| Toán tử  | `+ - * / %`, `== != < > <= >=`, `&&                                                                                                            |     | !`, `= += -= *= /= %=`, prefix/postfix `++ --`, ngoặc |
-| Luồng    | `if/else`, `for`, `while`, `break`, `continue`, khối `{}` và scope                                                                             |
-| Hàm      | Định nghĩa trước/sau main, tham số scalar theo giá trị, return, void, đệ quy; tối đa 16 tham số                                                |
-| Mảng     | Một chiều, kích thước 1–256; `int a[4]={5,3,8,1};`, `int a[]={5,3,8,1};`, `a[i]`, gán phần tử, `swap` hai scalar cùng kiểu                     |
-| I/O      | `cin >> x >> y;`, `cout << expression << endl;` với stdin điền trước khi chạy                                                                  |
-| Chuỗi    | Literal, biến string, nối string + string, so sánh, cin một từ, cout                                                                           |
-| Khác     | Chú thích `//`, `/* */`, escape `\n \t \r \\ \" \' \0`                                                                                         |
+| Nhóm        | Phạm vi                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Điểm vào    | `int main()` không tham số; main mặc định return 0                                                                                    |
+| Kiểu        | `int` 32 bit; `long long` có dấu và `size_t` không dấu 64 bit; `double`, `float`, `bool`, `char` ASCII, `string`                      |
+| Khai báo    | `int a=1,b=2;`, `const int n=5;`, `auto x=expr;`, `int& ref=x;`, `const int& ref=expr;`; khởi tạo scalar bằng `=value` hoặc `(value)` |
+| Toán tử     | `+ - * / %`, so sánh, logic AND/OR/NOT, `= += -= *= /= %=`, prefix/postfix `++ --`, ngoặc; dấu phẩy trong phần cập nhật for           |
+| Luồng       | `if/else`, `for`, `while`, `break`, `continue`, khối/scope; `for(int x : v)`, `for(auto& x : v)`, `for(const auto& x : v)`            |
+| Hàm         | Trước/sau main, return/void/đệ quy, scalar/container truyền theo giá trị hoặc tham chiếu/const tham chiếu; tối đa 16 tham số          |
+| Mảng thô    | Một chiều, 1–256 phần tử; `int a[4]={1,2};`, `int a[]={3,1};`; chỉ số, range-for, `begin(a)`, `end(a)`, `a+n` cho khoảng thuật toán   |
+| Iterator    | `auto it=v.begin();`, `++it`, `--it`, `it+n`, `it-n`, `it1-it2`, so sánh, `*it` đọc/ghi; end không được giải tham chiếu               |
+| Chuyển kiểu | Functional cast: `int(v.size())`, `long long(x)`; chưa có C-style/static_cast                                                         |
+| I/O         | `cin >> x >> v[i];`, `cout << expr << endl;`; stdin điền trước khi chạy, string đọc một từ                                            |
+| Literal     | Thập phân, suffix `LL`/`ULL`; `INT_MIN`, `INT_MAX`, `LLONG_MIN`, `LLONG_MAX`; string/char với escape cơ bản                           |
+| Namespace   | `using namespace std;` hoặc các tên `std::` trong tập được hỗ trợ; không có namespace tổng quát                                       |
 
-## Chưa hỗ trợ
+`long long` dùng BigInt nội bộ để giữ chính xác cả ngoài ±2^53; snapshot lưu chuỗi thập phân và UI hiển thị theo kiểu số. Tràn int/long long bị báo lỗi; `size_t` wrap theo 64 bit không dấu. So sánh số âm với `v.size()` áp dụng chuyển kiểu unsigned; tránh viết `int i = v.size()-1` với vector rỗng. Không suy rộng mô hình này sang mọi ABI/compiler. Dùng `LLONG_MIN` cho giá trị âm nhỏ nhất thay vì literal dương vượt miền trước khi áp dấu trừ.
 
-Vector, STL khác, struct/class, template, con trỏ, tham chiếu, cấp phát động, mảng hai chiều, truyền mảng vào hàm, indexing/method string, getline, file I/O, macro, exception, do/while, switch, ternary, bitwise/shift, cast, const, auto, long/short/unsigned, overload/prototype, tham số mặc định, multi-declaration `int a,b`, initializer chỉ bằng `{}` không có `=`, literal số mũ/hex/suffix, Unicode char. Số âm nhỏ nhất int bằng literal `-2147483648` chưa hỗ trợ; có thể biểu diễn `-2147483647 - 1`.
+## Header
 
-Cú pháp không thuộc phạm vi bị parser/runtime báo lỗi rõ ràng. Editor có kiểm tra tĩnh cơ bản khi đang gõ, bao gồm biến/hàm chưa khai báo ở cả nhánh không chạy, duplicate, scope, số đối số và một số lỗi kiểu. Cảnh báo vàng phân biệt tính năng C++ đã biết nhưng chưa hỗ trợ. Parser báo lỗi cú pháp đầu tiên; sửa lỗi đó để phân tích tiếp. Đây chưa phải clangd/compiler đầy đủ: các lỗi phụ thuộc dữ liệu, khởi tạo, mọi quy tắc kiểu/overload/return và hành vi undefined chưa được kiểm tra tĩnh toàn bộ; runtime vẫn kiểm tra lúc Chạy.
+`<iostream>`, `<string>`, `<algorithm>`, `<vector>`, `<stack>`, `<queue>`, `<numeric>`, `<cmath>`, `<functional>`, `<utility>`, `<cstddef>`, `<climits>`, `<bits/stdc++.h>`.
 
-## Khác biệt cần biết
+`bits/stdc++.h` là tiện ích phổ biến trên GCC, không phải header chuẩn ISO. Trong CodeVision nó chỉ mở các API liệt kê ở đây. Interpreter chưa bắt buộc từng include theo tên API; nên viết include đúng để code chạy được với compiler thật.
 
-- int division cắt về 0; modulo theo dấu của toán hạng trái. Logic short circuit.
-- Interpreter cố định đánh giá trái sang phải, không mô hình hóa mọi quy tắc sequencing của C++. Tránh side effects nhiều lần trên cùng biến trong một expression/đối số; code có undefined behavior không được cam kết.
-- Size mảng chấp nhận biểu thức runtime để học tập; đây là mở rộng, không phải VLA trong C++ chuẩn.
-- Mảng chưa khởi tạo chứa trạng thái chưa xác định và bị báo lỗi khi đọc. Danh sách initializer thiếu phần tử điền zero. Giới hạn trace khiến dữ liệu lớn có thể bị từ chối dù C++ thực có thể chạy.
-- std:: chỉ là qualifier được nhận diện, không có hệ thống namespace tổng quát.
-- String chỉ hỗ trợ cùng kiểu trong phép nối/so sánh; string + char chưa hỗ trợ.
-- Float dùng Math.fround; double dùng JavaScript Number. Định dạng cout mô phỏng precision 6 và không tương đương mọi formatting/locale của iostream; không hỗ trợ setprecision/fixed/scientific/boolalpha.
-- cin số cần token số nguyên/thập phân hợp lệ, bool chỉ 0/1; không mô hình hóa failbit hoặc mọi trường hợp tách token của iostream. Không nhập tương tác giữa chừng.
-- Scope bên trong thân hàm có một scope riêng dưới tham số; tránh đặt local trùng tên tham số.
-- Địa chỉ bộ nhớ là nhãn minh họa, không thể hiện layout thật.
-- Một số sự kiện call/swap/return có nhiều snapshot trên cùng dòng; timeline biểu diễn sự kiện ngữ nghĩa.
+## Container một chiều
 
-## Bài mẫu
+`T` là `int`, `long long`, `size_t`, `double`, `float`, `bool`, `char` hoặc `string`. Tối đa 256 phần tử/container; không có container lồng nhau, pair hoặc kiểu tự định nghĩa.
 
-Cộng hai số; số chẵn/lẻ; tổng while; giai thừa đệ quy; string; Linear Search; Binary Search; Bubble, Selection, Insertion Sort. Mỗi bài có input, output mong đợi, khái niệm và độ khó trong thư viện. Người dùng sửa code/dữ liệu thì trace được tạo lại từ AST mới.
+### vector<T>
+
+```cpp
+vector<int> a;
+vector<int> b(5);        // 5 phần tử zero
+vector<int> c(3, 7);     // 7 7 7
+vector<int> d = {3, 1, 4};
+vector<int> e = d;       // bản sao độc lập
+vector<int> f(d.begin(), d.end());
+```
+
+- Đọc/ghi: `v[i]`, `v.at(i)`, `v.front()`, `v.back()`.
+- Thông tin: `size()`, `empty()`, `capacity()`; iterator: `begin()`, `end()`.
+- Thay đổi: `push_back(value)`, `pop_back()`, `clear()`, `resize(n)`, `resize(n,value)`, `reserve(n)`.
+- `assign(n,value)` hoặc `assign(first,last)`; `insert(pos,value)`; `erase(pos)` hoặc `erase(first,last)`. insert/erase trả iterator.
+- Gán và so sánh lexicographic các container cùng kiểu; sao chép không alias dữ liệu. `swap` hiện chỉ hỗ trợ hai scalar/phần tử cùng kiểu, chưa hoán đổi toàn container.
+- `vector<bool>` hỗ trợ chỉ số đọc/ghi và duyệt theo giá trị, chưa mô hình hóa proxy đầy đủ; không gắn `bool&`/`auto&` tới phần tử.
+
+Capacity được **mô phỏng** bằng chiến lược tăng gấp đôi/reserve, không phải allocator thật và không cam kết giống libstdc++/MSVC. Không dùng giá trị capacity để đối chiếu compiler. Thay đổi kích thước, reserve, insert/erase, assign có thể làm iterator/tham chiếu phần tử mất hiệu lực; dùng lại sẽ báo lỗi. Duyệt range-for rồi thêm/xóa phần tử có thể làm end iterator mất hiệu lực. Không tự động sửa code có undefined behavior.
+
+### stack<T>, queue<T>, priority_queue<T>
+
+| Container      | API                                             | Hình                              |
+| -------------- | ----------------------------------------------- | --------------------------------- |
+| stack          | `push`, `pop`, `top`, `size`, `empty`           | Dọc, top ở trên, LIFO             |
+| queue          | `push`, `pop`, `front`, `back`, `size`, `empty` | Ngang, front/back, FIFO           |
+| priority_queue | `push`, `pop`, `top`, `size`, `empty`           | Cây max heap từ dữ liệu heap thật |
+
+Khởi tạo rỗng, bản sao/gán cùng kiểu. priority_queue chỉ max heap mặc định; top không ghi được. pop không trả giá trị. Adapter không có chỉ số/iterator/range-for. Mô hình reference của adapter bảo thủ: chưa cam kết giữ reference qua thay đổi cấu trúc dù một implementation C++ thật có thể giữ. Hình heap tối đa 31 nút đầu, bảng Biến vẫn có tất cả phần tử.
+
+## Thuật toán và hàm số
+
+Khoảng `[first,last)` dùng iterator cùng container/mảng/string ASCII, `last` không nằm trong khoảng. Mảng thô dùng `a, a+n` hoặc `begin(a), end(a)`.
+
+| Nhóm     | Overload được hỗ trợ                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Sắp xếp  | `sort(first,last[,comp])`, `stable_sort(first,last[,comp])`; comp là `greater<T>()`, `less<T>()` hoặc tên hàm `bool compare(T a,T b)` |
+| Biến đổi | `reverse(first,last)`, `rotate(first,middle,last)`, `fill(first,last,value)`                                                          |
+| Tìm kiếm | `find(first,last,value)`, `count(first,last,value)`, `lower_bound`, `upper_bound`, `binary_search` với 3 đối số                       |
+| Kiểm tra | `min_element(first,last)`, `max_element(first,last)`, `is_sorted(first,last)`                                                         |
+| Thu gọn  | `unique(first,last)`, `remove(first,last,value)` trả logical end; không tự giảm size                                                  |
+| Iterator | `begin(sequence)`, `end(sequence)`, `distance(first,last)`; distance có thể âm với random-access iterator                             |
+| Số học   | `accumulate(first,last,initial)`, `iota(first,last,initial)`, `gcd(a,b)`, `lcm(a,b)`                                                  |
+| Tiện ích | `min(a,b)`, `max(a,b)` cùng kiểu; `swap(a,b)` scalar/phần tử; `abs(x)`, `sqrt(x)`, `pow(a,b)`                                         |
+
+```cpp
+sort(v.begin(), v.end());
+v.erase(unique(v.begin(), v.end()), v.end());
+auto it = lower_bound(v.begin(), v.end(), 5);
+cout << distance(v.begin(), it);
+long long total = accumulate(a.begin(), a.end(), 0LL);
+```
+
+lower/upper_bound và binary_search yêu cầu dữ liệu sắp tăng trước. Comparator phải thỏa strict weak ordering; không sửa container trong comparator. Chưa có lambda, execution policy, comparator overload của các hàm ngoài sort/stable_sort, accumulate binary-op hoặc initializer-list min/max. sort/stable_sort là một bước gọi thư viện; không mô phỏng các microstep/chiến lược sort nội bộ của từng compiler. Hàm comparator do người học định nghĩa vẫn được thực thi và ghi call stack. Với accumulate, kiểu của initial quyết định kiểu tổng; dùng `0LL` để tránh tràn int.
+
+## string
+
+Nối string/string hoặc string/char, so sánh, nhập/xuất; `s[i]`, `at`, `front`, `back`, `size`, `length`, `empty`, `begin/end`, `clear`, `push_back`, `pop_back`, `substr(pos[,count])`. Indexing/size/iterator/thuật toán hiện giới hạn ASCII, không giả định số ký tự JavaScript tương đương byte UTF-8. Chuỗi Unicode vẫn có thể nhập/xuất và nối. Chưa có getline, find method, c_str hoặc format iostream tùy biến.
+
+## Lỗi, giới hạn và khác biệt
+
+Editor phân tích AST trong Worker riêng, không chạy code để kiểm tra: báo cú pháp đầu tiên, scope/tên biến-hàm, số đối số, API không tồn tại, const và một số lỗi kiểu/tham chiếu. Đây chưa phải clangd; khởi tạo, mọi phép chuyển kiểu, lifetime và lỗi phụ thuộc dữ liệu chưa được kiểm tra tĩnh toàn bộ. Runtime vẫn kiểm tra uninitialized, tràn số, chia 0, phạm vi chỉ số, container rỗng và iterator mất hiệu lực.
+
+Chưa hỗ trợ map/set/unordered_map/deque, pair, container lồng nhau, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, typedef, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, ternary, bitwise, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
+
+- 30.000 ký tự nguồn, parser depth 100, 2.500 bước, 50.000 operations, 2,5 giây runtime, watchdog Worker 6 giây, 40 call frames, 256 phần tử/container, 2.000 cell dữ liệu, trace 12 MB, output 10k và string 2.048 ký tự.
+- int division cắt về 0, modulo theo dấu toán hạng trái; logic short circuit. float dùng Math.fround, double dùng Number; cout mô phỏng precision 6, chưa có fixed/setprecision/boolalpha/locale đầy đủ.
+- Đánh giá trái sang phải; tránh thay đổi cùng biến nhiều lần trong biểu thức/đối số. Hành vi undefined của C++ không thuộc cam kết.
+- Mảng thô chấp nhận kích thước biểu thức runtime như tiện ích giáo dục; C++ chuẩn cần constant expression. Biến local chưa khởi tạo bị báo lỗi khi đọc, global zero-initialized, initializer thiếu phần tử điền zero.
+- Scope thân hàm riêng dưới scope tham số; tránh đặt local trùng tên tham số. Địa chỉ bộ nhớ là nhãn minh họa, không phải ABI/layout thật.
+
+## Bài học
+
+22 bài có input/output, chủ đề, độ khó và khái niệm. 12 bài mới: vector động/nhập liệu, sort + unique, prefix sum 64 bit, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và vector qua tham chiếu. BFS dùng ma trận kề phẳng nên O(V²), chưa dùng danh sách kề lồng nhau hoặc hình Graph. Mỗi lần sửa code/dữ liệu đều tạo lại trace từ AST thật.

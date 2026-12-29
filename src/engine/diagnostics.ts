@@ -8,27 +8,28 @@ import {
   type Position,
   type Stmt,
 } from "./types";
-
+import { BUILTINS, containerKind, elementType, methodSpec } from "./library";
 export interface SourceDiagnostic extends Position {
   from: number;
   to: number;
   severity: "error" | "warning";
   message: string;
 }
-interface SymbolInfo {
+interface Info {
   type: DataType;
   array?: boolean;
   size?: number;
+  readonly?: boolean;
+  element?: DataType;
+  fn?: string;
+  items?: Info[];
+  proxy?: boolean;
 }
 const unsupported = new Set([
-  "vector",
   "struct",
   "class",
-  "const",
   "unsigned",
-  "long",
   "short",
-  "auto",
   "new",
   "delete",
   "switch",
@@ -39,9 +40,12 @@ const unsupported = new Set([
   "template",
   "try",
   "throw",
+  "map",
+  "set",
+  "unordered_map",
+  "deque",
 ]);
-
-/** Static analysis only: never evaluates user expressions, reads stdin or executes loops. */
+/** Parse/type-check only. Never executes a loop, user function, I/O or library operation. */
 export function analyzeSource(source: string): SourceDiagnostic[] {
   if (!source.trim()) return [];
   const starts = [0];
@@ -52,23 +56,25 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
       source.length,
       (starts[p.line - 1] ?? source.length) + p.column - 1,
     );
-  const position = (from: number): Position => {
+  const position = (from: number) => {
     let line = 0;
     while (line + 1 < starts.length && starts[line + 1] <= from) line++;
     return { line: line + 1, column: from - starts[line] + 1 };
   };
   const issues: SourceDiagnostic[] = [];
   let tokens: Token[] = [];
-  function report(
+  const report = (
     p: Position,
     message: string,
     severity: "error" | "warning" = "error",
     name?: string,
-  ) {
+  ) => {
     if (issues.length >= 100) return;
     let from = offset(p);
     if (name) {
-      const token = tokens.find((t) => offset(t) >= from && t.text === name);
+      const token = tokens.find(
+        (t) => offset(t) >= from && t.text === name.replace(/^std::/, ""),
+      );
       if (token) from = offset(token);
     }
     let to = from;
@@ -81,7 +87,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
     }
     if (!issues.some((d) => d.from === from && d.message === message))
       issues.push({ ...position(from), from, to, severity, message });
-  }
+  };
   let program;
   try {
     tokens = tokenize(source);
@@ -107,11 +113,23 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         ["int", "double", "float", "char", "bool"].includes(
           previous?.text ?? "",
         )) ||
-      /Mảng nhiều chiều|prototype|overload|Escape chưa|#include|Ký hiệu|chỉ hỗ trợ|MVP chỉ hỗ trợ/i.test(
+      (/Mảng nhiều chiều|prototype|overload|Escape chưa|Header chưa|Ký hiệu|chỉ hỗ trợ|chưa hỗ trợ|MVP chỉ hỗ trợ/i.test(
         error.message,
-      );
+      ) &&
+        !/^Cú pháp|^Kiểu|^Tên/.test(error.message));
     if (error.message.startsWith("Cần “;”") && previous) {
-      const end = offset(previous) + Math.max(1, previous.text.length);
+      let end = offset(previous) + previous.text.length;
+      if (previous.kind === "string" || previous.kind === "char") {
+        const quote = source[offset(previous)];
+        end = offset(previous) + 1;
+        while (end < source.length) {
+          if (source[end] === "\\") {
+            end += 2;
+            continue;
+          }
+          if (source[end++] === quote) break;
+        }
+      }
       report(
         position(Math.min(source.length - 1, end - 1)),
         "Thiếu dấu ; ở cuối câu lệnh.",
@@ -119,21 +137,26 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
     } else report(error, error.message, feature ? "warning" : "error");
     return issues;
   }
-  const globals = new Map<string, SymbolInfo>(),
+  const globals = new Map<string, Info>(),
     functions = new Map(program.functions.map((f) => [f.name, f]));
-  let scopes: Map<string, SymbolInfo>[] = [globals],
+  let scopes = [globals],
     current: FunctionNode | undefined,
     loopDepth = 0;
   const find = (name: string) => {
     for (const scope of [...scopes].reverse()) {
-      const symbol = scope.get(name);
-      if (symbol) return symbol;
+      const value = scope.get(name);
+      if (value) return value;
     }
-    return undefined;
   };
+  const sequence = (info: Info) =>
+    info.array ||
+    containerKind(info.type) === "vector" ||
+    info.type === "string";
+  const element = (info: Info): DataType =>
+    info.type === "string" ? "char" : elementType(info.type);
   const compatible = (
     target: DataType,
-    value: SymbolInfo | undefined,
+    value: Info | undefined,
     p: Position,
   ) => {
     if (!value) return;
@@ -141,39 +164,134 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
       report(p, "Không thể dùng toàn bộ mảng như một giá trị đơn.");
       return;
     }
+    if (containerKind(target)) {
+      if (value.type === "initializer") {
+        if (containerKind(target) !== "vector" && value.items?.length)
+          report(
+            p,
+            "stack, queue và priority_queue hiện hỗ trợ khởi tạo rỗng.",
+          );
+        value.items?.forEach((item) =>
+          compatible(elementType(target), item, p),
+        );
+        return;
+      }
+      if (target !== value.type)
+        report(p, `Không thể gán ${value.type} cho ${target}.`);
+      return;
+    }
     if (value.type === "void")
       report(p, "Không thể dùng giá trị trả về của hàm void ở đây.");
+    else if (["iterator", "function", "comparator"].includes(target)) {
+      if (value.type !== target)
+        report(p, "Không thể gán giá trị khác kiểu cho iterator/hàm.");
+    } else if (
+      containerKind(value.type) ||
+      value.type === "initializer" ||
+      ["iterator", "function", "comparator"].includes(value.type)
+    )
+      report(p, "Không thể dùng container hoặc iterator như giá trị số.");
     else if ((target === "string") !== (value.type === "string"))
       report(p, `Không thể gán giá trị ${value.type} cho kiểu ${target}.`);
   };
-  function lvalue(e: Expr) {
-    if (e.kind !== "name" && e.kind !== "index")
+  function lvalue(e: Expr, value?: Info) {
+    if (
+      e.kind !== "name" &&
+      e.kind !== "index" &&
+      !(e.kind === "unary" && e.op === "*") &&
+      !(e.kind === "method" && ["front", "back", "top", "at"].includes(e.name))
+    )
       report(e, "Vế trái phải là biến hoặc phần tử mảng có thể gán.");
+    if (value?.readonly)
+      report(e, "Không thể thay đổi biến hoặc phần tử const.");
   }
-  function expression(e: Expr): SymbolInfo | undefined {
+  const arity = (
+    name: string,
+    args: unknown[],
+    min: number,
+    max = min,
+    p: Position,
+  ) => {
+    if (args.length < min || args.length > max)
+      report(
+        p,
+        `${name} cần ${min === max ? min : `${min}–${max}`} đối số, hiện có ${args.length}.`,
+      );
+  };
+  function construct(
+    type: DataType,
+    args: (Info | undefined)[],
+    expressions: Expr[],
+    p: Position,
+  ): Info {
+    const kind = containerKind(type);
+    if (!kind) {
+      arity(type, args, 1, 1, p);
+      compatible(type, args[0], expressions[0] ?? p);
+      return { type };
+    }
+    if (kind !== "vector") {
+      arity(type, args, 0, 0, p);
+      return { type };
+    }
+    arity(type, args, 0, 2, p);
+    if (args[0]?.type === "iterator" || args[0]?.array) {
+      if (args[1]?.type !== "iterator" && !args[1]?.array)
+        report(p, "Vector từ khoảng cần hai iterator.");
+    } else if (args[0]?.type === type) {
+      if (args.length !== 1)
+        report(p, "Khởi tạo bản sao vector chỉ cần một đối số.");
+    } else {
+      if (args[0] && ["string", "void"].includes(args[0].type))
+        report(p, "Kích thước vector phải là số nguyên.");
+      if (args[1]) compatible(elementType(type), args[1], expressions[1] ?? p);
+    }
+    return { type };
+  }
+  function expression(e: Expr): Info | undefined {
     switch (e.kind) {
       case "literal":
         return { type: e.type };
+      case "list":
+        return {
+          type: "initializer",
+          items: e.items.map(expression).filter((v): v is Info => !!v),
+        };
+      case "sequence": {
+        let value: Info | undefined;
+        for (const item of e.items) value = expression(item);
+        return value;
+      }
+      case "construct":
+        return construct(e.type, e.args.map(expression), e.args, e);
       case "name": {
-        if (e.name === "endl") return { type: "string" };
-        const symbol = find(e.name);
-        if (!symbol)
-          report(e, `Biến “${e.name}” chưa được khai báo.`, "error", e.name);
-        return symbol;
+        if (e.name === "endl" || e.name === "std::endl")
+          return { type: "string" };
+        if (["INT_MAX", "INT_MIN", "LLONG_MAX", "LLONG_MIN"].includes(e.name))
+          return { type: e.name.startsWith("LL") ? "long long" : "int" };
+        const info = find(e.name);
+        if (info) return info;
+        if (functions.has(e.name)) return { type: "function", fn: e.name };
+        report(e, `Biến “${e.name}” chưa được khai báo.`, "error", e.name);
+        return;
       }
       case "index": {
         const target = expression(e.target),
           index = expression(e.index);
-        if (target && !target.array)
-          report(e, `Chỉ có thể dùng [] với mảng một chiều trong MVP.`);
+        if (target && !sequence(target))
+          report(e, "Chỉ có thể dùng [] với mảng, vector hoặc string.");
         if (
           index &&
           (index.array ||
-            ["string", "double", "float", "void"].includes(index.type))
+            containerKind(index.type) ||
+            ["string", "double", "float", "void", "iterator"].includes(
+              index.type,
+            ))
         )
           report(e.index, "Chỉ số mảng phải có kiểu số nguyên.");
         if (
-          target?.size !== undefined &&
+          target?.array &&
+          target.size !== undefined &&
           e.index.kind === "literal" &&
           typeof e.index.value === "number" &&
           (e.index.value < 0 || e.index.value >= target.size)
@@ -183,96 +301,270 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             `Chỉ số ${e.index.value} nằm ngoài mảng có ${target.size} phần tử.`,
             "warning",
           );
-        return target ? { type: target.type } : undefined;
+        return target
+          ? {
+              type: element(target),
+              readonly: target.readonly,
+              proxy: target.type === "vector<bool>",
+            }
+          : undefined;
+      }
+      case "method": {
+        const target = expression(e.target),
+          args = e.args.map(expression);
+        if (!target) return;
+        const spec = methodSpec(target.type, e.name);
+        if (!spec) {
+          report(
+            e,
+            `${target.type} chưa hỗ trợ .${e.name}().`,
+            "warning",
+            e.name,
+          );
+          return;
+        }
+        arity(e.name, args, spec.min, spec.max, e);
+        if (spec.mutates && target.readonly)
+          report(e, "Không thể thay đổi container const.");
+        if (["push", "push_back"].includes(e.name))
+          compatible(element(target), args[0], e.args[0] ?? e);
+        if (e.name === "insert")
+          compatible(element(target), args[1], e.args[1] ?? e);
+        if (e.name === "resize" && args[1])
+          compatible(element(target), args[1], e.args[1]);
+        if (e.name === "assign" && args[0]?.type !== "iterator")
+          compatible(element(target), args[1], e.args[1] ?? e);
+        if (spec.result === "element")
+          return {
+            type: element(target),
+            readonly: target.readonly || !spec.writable,
+            proxy: target.type === "vector<bool>",
+          };
+        if (spec.result === "iterator")
+          return {
+            type: "iterator",
+            element: element(target),
+            readonly: target.readonly,
+          };
+        return { type: spec.result };
       }
       case "unary": {
         const value = expression(e.expr);
-        if (e.op === "++" || e.op === "--") lvalue(e.expr);
-        if (value && (value.array || ["string", "void"].includes(value.type)))
-          report(e, "Toán tử này cần giá trị số, char hoặc bool.");
-        return value ? { type: e.op === "!" ? "bool" : value.type } : undefined;
+        if (e.op === "*") {
+          if (value?.type !== "iterator" && !value?.array)
+            report(e, "Chỉ hỗ trợ giải tham chiếu iterator/mảng.");
+          return value
+            ? {
+                type: value.element ?? element(value),
+                readonly: value.readonly,
+              }
+            : undefined;
+        }
+        if (e.op === "++" || e.op === "--") lvalue(e.expr, value);
+        if (
+          value &&
+          (value.array ||
+            containerKind(value.type) ||
+            ["string", "void", "function", "comparator"].includes(value.type))
+        )
+          report(e, "Toán tử này cần giá trị số, char, bool hoặc iterator.");
+        return value
+          ? { ...value, type: e.op === "!" ? "bool" : value.type }
+          : undefined;
       }
       case "binary": {
-        const left = expression(e.left),
-          right = expression(e.right),
+        const a = expression(e.left),
+          b = expression(e.right),
           assign = ["=", "+=", "-=", "*=", "/=", "%="].includes(e.op);
         if (assign) {
-          lvalue(e.left);
-          if (left) compatible(left.type, right, e.right);
-          if (left?.array)
-            report(e.left, "Không thể gán trực tiếp toàn bộ mảng.");
-          return left;
+          lvalue(e.left, a);
+          if (a) compatible(a.type, b, e.right);
+          if (a?.array) report(e.left, "Không thể gán trực tiếp toàn bộ mảng.");
+          return a;
         }
-        if (left && right) {
-          if (left.array || right.array)
-            report(e, "Phép toán cần phần tử mảng, không nhận toàn bộ mảng.");
-          else if (left.type === "void" || right.type === "void")
-            report(e, "Không thể dùng void trong biểu thức.");
-          else if (left.type === "string" || right.type === "string") {
+        const iterA = a?.type === "iterator" || a?.array,
+          iterB = b?.type === "iterator" || b?.array;
+        if (iterA || iterB) {
+          if (iterA && iterB) {
+            if (e.op === "-") return { type: "long long" };
+            if (["==", "!=", "<", ">", "<=", ">="].includes(e.op))
+              return { type: "bool" };
+          } else if (e.op === "+" || (e.op === "-" && iterA)) {
+            const i = iterA ? a : b;
+            return {
+              type: "iterator",
+              element: i?.element ?? (i ? element(i) : "int"),
+              readonly: i?.readonly,
+            };
+          }
+          report(e, "Phép toán iterator chưa được hỗ trợ.");
+          return;
+        }
+        if (a && b) {
+          if (containerKind(a.type) || containerKind(b.type)) {
             if (
-              left.type !== right.type ||
-              !["+", "==", "!=", "<", ">", "<=", ">="].includes(e.op)
+              a.type !== b.type ||
+              containerKind(a.type) === "priority_queue" ||
+              !["==", "!=", "<", ">", "<=", ">="].includes(e.op)
             )
+              report(e, "Phép toán container chưa được hỗ trợ.");
+            return { type: "bool" };
+          }
+          if (a.type === "void" || b.type === "void")
+            report(e, "Không thể dùng void trong biểu thức.");
+          else if (a.type === "string" || b.type === "string") {
+            if (!(
+              (a.type === b.type &&
+                ["+", "==", "!=", "<", ">", "<=", ">="].includes(e.op)) ||
+              (e.op === "+" && (a.type === "char" || b.type === "char"))
+            ))
               report(e, "Phép toán string này chưa được hỗ trợ trong MVP.");
           } else if (
             e.op === "%" &&
-            (["float", "double"].includes(left.type) ||
-              ["float", "double"].includes(right.type))
+            [a.type, b.type].some((t) => t === "float" || t === "double")
           )
             report(e, "Phép % chỉ áp dụng cho số nguyên.");
         }
         if (["==", "!=", "<", ">", "<=", ">=", "&&", "||"].includes(e.op))
           return { type: "bool" };
-        return left && right
+        return a && b
           ? {
-              type:
-                left.type === "string"
-                  ? "string"
-                  : left.type === "double" || right.type === "double"
-                    ? "double"
-                    : left.type === "float" || right.type === "float"
-                      ? "float"
-                      : "int",
+              type: [a.type, b.type].includes("string")
+                ? "string"
+                : [a.type, b.type].includes("double")
+                  ? "double"
+                  : [a.type, b.type].includes("float")
+                    ? "float"
+                    : [a.type, b.type].includes("size_t")
+                      ? "size_t"
+                      : [a.type, b.type].includes("long long")
+                        ? "long long"
+                        : "int",
             }
           : undefined;
       }
       case "call": {
-        const args = e.args.map(expression);
-        if (find(e.name)) {
-          report(e, `“${e.name}” là biến, không phải hàm.`, "error", e.name);
+        const args = e.args.map(expression),
+          name = e.name.replace(/^std::/, ""),
+          binding = e.name.startsWith("std::") ? undefined : find(name);
+        if (binding && binding.type !== "function") {
+          report(e, `“${name}” là biến, không phải hàm.`, "error", name);
           return;
         }
-        if (e.name === "swap") {
-          if (args.length !== 2)
-            report(e, "swap cần đúng 2 đối số.", "error", e.name);
-          e.args.forEach(lvalue);
-          if (
-            args[0] &&
-            args[1] &&
-            (args[0].array || args[1].array || args[0].type !== args[1].type)
-          )
-            report(e, "swap cần hai biến hoặc phần tử mảng cùng kiểu.");
-          return { type: "void" };
+        if (/^greater<|^less</.test(name)) {
+          arity(name, args, 0, 0, e);
+          return { type: "comparator" };
         }
-        const fn = functions.get(e.name);
+        if (
+          !binding &&
+          BUILTINS.has(name) &&
+          (!functions.has(name) || e.name.startsWith("std::"))
+        ) {
+          if (name === "swap") {
+            arity(name, args, 2, 2, e);
+            e.args.forEach((a, i) => lvalue(a, args[i]));
+            if (
+              args[0] &&
+              args[1] &&
+              (args[0].array ||
+                args[1].array ||
+                containerKind(args[0].type) ||
+                args[0].type !== args[1].type)
+            )
+              report(e, "swap cần hai biến hoặc phần tử mảng cùng kiểu.");
+            return { type: "void" };
+          }
+          const min = ["abs", "sqrt", "begin", "end"].includes(name)
+            ? 1
+            : [
+                  "sort",
+                  "stable_sort",
+                  "reverse",
+                  "min_element",
+                  "max_element",
+                  "is_sorted",
+                  "unique",
+                  "distance",
+                  "min",
+                  "max",
+                  "gcd",
+                  "lcm",
+                  "pow",
+                ].includes(name)
+              ? 2
+              : 3;
+          const max = ["sort", "stable_sort"].includes(name)
+            ? 3
+            : ["lower_bound", "upper_bound", "binary_search"].includes(name)
+              ? 4
+              : min;
+          arity(name, args, min, max, e);
+          if (
+            [
+              "sort",
+              "stable_sort",
+              "reverse",
+              "fill",
+              "iota",
+              "rotate",
+              "unique",
+              "remove",
+            ].includes(name) &&
+            args[0]?.readonly
+          )
+            report(e, "Không thể sửa dữ liệu const qua thuật toán.");
+          const elem = args[0]?.element ?? (args[0] ? element(args[0]) : "int");
+          if (
+            [
+              "begin",
+              "end",
+              "lower_bound",
+              "upper_bound",
+              "find",
+              "min_element",
+              "max_element",
+              "unique",
+              "remove",
+              "rotate",
+            ].includes(name)
+          )
+            return {
+              type: "iterator",
+              element: elem,
+              readonly: args[0]?.readonly,
+            };
+          if (["binary_search", "is_sorted"].includes(name))
+            return { type: "bool" };
+          if (["sort", "stable_sort", "reverse", "fill", "iota"].includes(name))
+            return { type: "void" };
+          if (["distance", "count"].includes(name))
+            return { type: "long long" };
+          if (name === "accumulate") return args[2];
+          if (name === "sqrt" || name === "pow") return { type: "double" };
+          return args[0] ? { ...args[0], readonly: false } : undefined;
+        }
+        const fn = functions.get(binding?.fn ?? name);
         if (!fn) {
           report(
             e,
-            `Hàm “${e.name}” chưa được định nghĩa hoặc tên hàm bị viết sai.`,
+            `Hàm “${name}” chưa được định nghĩa hoặc tên hàm bị viết sai.`,
             "error",
-            e.name,
+            name,
           );
           return;
         }
-        if (args.length !== fn.params.length)
-          report(
-            e,
-            `Hàm ${e.name} cần ${fn.params.length} đối số, hiện có ${args.length}.`,
-            "error",
-            e.name,
-          );
+        arity(name, args, fn.params.length, fn.params.length, e);
         args.forEach((a, i) => {
-          if (fn.params[i]) compatible(fn.params[i].type, a, e.args[i]);
+          const param = fn.params[i];
+          if (!param) return;
+          compatible(param.type, a, e.args[i]);
+          if (param.ref && !param.readonly) {
+            lvalue(e.args[i], a);
+            if (a?.type !== param.type)
+              report(e.args[i], "Tham chiếu không const cần cùng kiểu.");
+            if (a?.proxy)
+              report(e.args[i], "Không thể gắn bool& tới proxy vector<bool>.");
+          }
         });
         return { type: fn.type };
       }
@@ -301,13 +593,58 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             "error",
             s.name,
           );
-        if (s.size) expression(s.size);
-        if (s.init) compatible(s.type, expression(s.init), s.init);
-        s.items?.forEach((item) => compatible(s.type, expression(item), item));
-        const size =
-          s.size?.kind === "literal" && typeof s.size.value === "number"
-            ? s.size.value
+        const init = s.init
+          ? expression(s.init)
+          : s.args
+            ? construct(s.type, s.args.map(expression), s.args, s)
             : undefined;
+        const type = s.type === "auto" ? (init?.type ?? "auto") : s.type;
+        if (s.type === "auto" && (!init || init.type === "initializer"))
+          report(
+            s,
+            "auto cần biểu thức khởi tạo có kiểu rõ ràng.",
+            "error",
+            s.name,
+          );
+        if (s.size) expression(s.size);
+        if (init) compatible(type, init, s.init ?? s);
+        if (
+          containerKind(type) &&
+          containerKind(type) !== "vector" &&
+          s.items?.length
+        )
+          report(
+            s,
+            "stack, queue và priority_queue hiện hỗ trợ khởi tạo rỗng.",
+          );
+        s.items?.forEach((item) =>
+          compatible(
+            containerKind(type) ? elementType(type) : type,
+            expression(item),
+            item,
+          ),
+        );
+        if (s.ref) {
+          if (!s.init) report(s, "Tham chiếu cần được khởi tạo.");
+          else if (!s.readonly) {
+            lvalue(s.init, init);
+            if (init?.type !== type)
+              report(s, "Tham chiếu không const cần cùng kiểu.");
+            if (init?.proxy)
+              report(s, "Không thể gắn bool& tới proxy vector<bool>.");
+          }
+        }
+        if (
+          s.readonly &&
+          !s.init &&
+          !s.args &&
+          !s.items &&
+          !containerKind(type) &&
+          type !== "string"
+        )
+          report(s, "const cần được khởi tạo.");
+        const size =
+          s.size?.kind === "literal" ? Number(s.size.value) : undefined;
         if (
           size !== undefined &&
           (size < 1 || size > 256 || !Number.isInteger(size))
@@ -320,9 +657,19 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             "error",
             s.name,
           );
-        scope.set(s.name, { type: s.type, array: !!s.size, size });
+        scope.set(s.name, {
+          type,
+          array: !!s.size,
+          size,
+          readonly: s.readonly,
+          element: init?.element,
+          fn: init?.fn,
+        });
         return;
       }
+      case "declarations":
+        s.body.forEach(statement);
+        return;
       case "block":
         scopes.push(new Map());
         s.body.forEach(statement);
@@ -336,8 +683,28 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         scoped(s.then);
         if (s.otherwise) scoped(s.otherwise);
         return;
+      case "range-for": {
+        const target = expression(s.target);
+        if (target && !sequence(target))
+          report(s.target, "Range-for cần mảng, vector hoặc string.");
+        const type =
+          s.type === "auto" ? (target ? element(target) : "int") : s.type;
+        if (s.ref && !s.readonly && target?.readonly)
+          report(s, "Tham chiếu không const không được trỏ vào dữ liệu const.");
+        if (s.ref && !s.readonly && target?.type === "vector<bool>")
+          report(
+            s,
+            "vector<bool> không hỗ trợ auto& hoặc bool&; hãy duyệt theo giá trị.",
+          );
+        scopes.push(new Map([[s.name, { type, readonly: s.readonly }]]));
+        loopDepth++;
+        statement(s.body);
+        loopDepth--;
+        scopes.pop();
+        return;
+      }
       case "for":
-      case "while": {
+      case "while":
         scopes.push(new Map());
         loopDepth++;
         if (s.kind === "for" && s.init) statement(s.init);
@@ -347,7 +714,6 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         loopDepth--;
         scopes.pop();
         return;
-      }
       case "return": {
         const value = s.expr ? expression(s.expr) : { type: "void" as const };
         if (current) {
@@ -363,18 +729,26 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         return;
       case "input":
         s.targets.forEach((e) => {
-          lvalue(e);
           const value = expression(e);
-          if (value?.array) report(e, "cin cần biến hoặc phần tử mảng cụ thể.");
+          lvalue(e, value);
+          if (value && (value.array || containerKind(value.type)))
+            report(e, "cin cần biến hoặc phần tử cụ thể.");
         });
         return;
       case "output":
         s.values.forEach((e) => {
           const value = expression(e);
-          if (value?.type === "void" || value?.array)
+          if (
+            value &&
+            (value.array ||
+              containerKind(value.type) ||
+              ["void", "iterator", "comparator", "function"].includes(
+                value.type,
+              ))
+          )
             report(
               e,
-              "cout cần giá trị đơn, không nhận void hoặc toàn bộ mảng.",
+              "cout cần giá trị đơn, không nhận void hoặc toàn bộ mảng/container.",
             );
         });
         return;
@@ -387,10 +761,15 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
     current = fn;
     scopes = [globals, new Map()];
     loopDepth = 0;
-    for (const p of fn.params) {
-      if (scopes[1].has(p.name))
-        report(fn, `Tham số “${p.name}” bị trùng tên.`, "error", p.name);
-      scopes[1].set(p.name, { type: p.type });
+    for (const param of fn.params) {
+      if (scopes[1].has(param.name))
+        report(
+          fn,
+          `Tham số “${param.name}” bị trùng tên.`,
+          "error",
+          param.name,
+        );
+      scopes[1].set(param.name, { type: param.type, readonly: param.readonly });
     }
     statement(fn.body);
   }

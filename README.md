@@ -10,11 +10,23 @@ MVP dùng interpreter AST cho tập con C++, không phải compiler C++ hoàn ch
 
 ## Sử dụng
 
-Chọn một trong 10 bài mẫu, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, mảng, console, lịch sử và stack đồng bộ theo snapshot.
+Chọn một trong **22 bài mẫu**, sửa code, nhập stdin rồi nhấn **Chạy code** hoặc Ctrl+Enter. Phát/tạm dừng, tiến/lùi, kéo timeline và chọn tốc độ. Biến, vector, mảng, stack/queue, max heap, console, lịch sử và call stack đồng bộ theo snapshot.
 
 Code được lưu tự động trên trình duyệt; mục Lưu hỗ trợ nhiều đoạn code, đổi tên và xóa. Import/export .cpp để chuyển thiết bị. Không xóa dữ liệu trình duyệt nếu chưa xuất bản sao. Offline hoạt động sau khi service worker cache đầy đủ tài nguyên bản production; lần tải đầu cần mạng.
 
 Editor dùng bảng màu gần VS Code Dark+, font Consolas 16px trên desktop, 14px trên mobile. **Tab** chèn dấu cách tới cột chia hết cho 4; **Shift+Tab** lùi lề; chọn nhiều dòng rồi Tab để thụt cả khối. Enter tự giữ lề. **Esc rồi Tab** chuyển focus ra ngoài editor. **F8** tới lỗi tiếp theo, **Ctrl+Shift+M** mở danh sách lỗi. Gạch đỏ/tooltip và dòng trạng thái tự cập nhật sau khoảng 220ms ngừng gõ; không cần chạy chương trình.
+
+## Học DSA với thư viện C++
+
+**Tra cứu C++ / STL** ngay trong web có ví dụ, phương thức được hỗ trợ và nút mở bài học:
+
+- `vector<T>`: khởi tạo rỗng, danh sách, kích thước/giá trị, bản sao hoặc khoảng iterator; thêm/xóa, resize/reserve, size/capacity, truy cập phần tử và iterator.
+- `stack<T>`, `queue<T>`, `priority_queue<T>` max heap: push/pop, đọc đầu/cuối/đỉnh, hình dữ liệu thật theo từng bước.
+- `<algorithm>`: sort/stable_sort, reverse, rotate, fill, find/count, lower/upper_bound, binary_search, min/max_element, is_sorted, unique/remove, distance, begin/end, swap/min/max.
+- `<numeric>`, `<cmath>`: accumulate, iota, gcd/lcm, abs/sqrt/pow. `long long` dùng số nguyên 64 bit chính xác, `size_t` không dấu 64 bit; hỗ trợ `auto`, `const`, tham chiếu, range-for và khai báo nhiều biến.
+- Bài mới: vector động/nhập liệu, sort + unique, prefix sum, two pointers, sliding window, stack dấu ngoặc, queue, heap, BFS, sàng nguyên tố và truyền vector bằng tham chiếu.
+
+Các container hiện một chiều với phần tử cơ bản; chưa có `vector<vector<int>>`, map/set hoặc struct. Capacity là mô phỏng, các overload STL được hỗ trợ có giới hạn, string indexing chỉ ASCII. Xem [SUPPORTED_SYNTAX.md](SUPPORTED_SYNTAX.md). Các thư viện này tích hợp trong interpreter, không tải compiler hoặc dịch vụ bên ngoài. Khi đổi bài mẫu, bản sửa hiện tại được giữ trong Code đã lưu nếu chưa có bản trùng; nếu lưu thất bại thì giữ nguyên editor.
 
 ## Hỏi AI miễn phí về code
 

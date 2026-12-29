@@ -12,7 +12,10 @@
 - Biến, scope, bộ nhớ mô phỏng, khung hàm/tham số/local, lịch sử có thể chọn lại.
 - Giải thích tiếng Việt từ dữ liệu; kết quả đúng/sai của điều kiện; trace loop updates và return.
 - stdin điền trước; stdout tại bước đang chọn; lỗi có dòng/cột và trace từng phần.
-- 10 bài mẫu có mô tả, chủ đề, độ khó, input/output và kiến thức; tìm kiếm thư viện.
+- 22 bài mẫu có mô tả, chủ đề, độ khó, input/output và kiến thức; tìm kiếm thư viện. Thêm 12 bài DSA với vector/STL, prefix sum, two pointers, sliding window, BFS, heap và sàng nguyên tố.
+- vector một chiều với iterator, tham chiếu, size/capacity mô phỏng; stack LIFO, queue FIFO và priority_queue max heap có hình riêng từ snapshot thật.
+- Tập con algorithm/numeric/cmath; long long chính xác bằng BigInt nội bộ, size_t 64 bit, const/auto, range-for, nhiều biến trong một khai báo. Tra cứu C++ / STL có ví dụ và giới hạn từng thư viện.
+- Tự giữ bản sửa hiện tại vào Code đã lưu trước khi đổi bài mẫu; không đổi bài nếu lưu thất bại.
 - Draft tự lưu, nhiều snippet, đổi tên/xóa, import/export .cpp, sao chép code, theme nhớ qua reload.
 - Thống kê số sự kiện điều kiện, swap và ghi mảng. Complexity note chỉ cho bài mẫu đã biết.
 - Offline sau khi service worker production đã cache đầy đủ. Không API AI bên ngoài, tài khoản, backend hoặc database.
@@ -20,4 +23,4 @@
 
 ## Chưa triển khai
 
-Ngôn ngữ khác, đầy đủ C++/STL, cấu trúc dữ liệu nâng cao, Beginner/Advanced/Prediction Mode, Algorithm Comparison, suy luận Big O cho mã tùy ý, animation mũi tên con trỏ/cây/đồ thị, input tương tác lúc đang chạy, đồng bộ cloud, breakpoint và lỗi semantic tĩnh toàn chương trình. Không hiển thị các phần này như tính năng đã có.
+Ngôn ngữ khác, đầy đủ C++/STL, container lồng nhau, map/set, struct/class, min heap tùy biến, Beginner/Advanced/Prediction Mode, Algorithm Comparison, suy luận Big O cho mã tùy ý, mũi tên con trỏ/cây BST/đồ thị, input tương tác lúc đang chạy, đồng bộ cloud, breakpoint và lỗi semantic tĩnh toàn chương trình. Hình heap hiện có không phải bộ máy cây/đồ thị tổng quát.

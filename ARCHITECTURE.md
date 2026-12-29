@@ -18,6 +18,14 @@ Explanation Engine nằm trong runtime: template có giá trị thật tại kha
 
 Mô hình bộ nhớ dùng ID ô và địa chỉ minh họa; không mô phỏng ABI, kích thước byte, allocator hay địa chỉ vật lý. Biến biến mất khi scope/hàm kết thúc; xem bước trước return để quan sát trạng thái cuối của local.
 
+## Thư viện DSA và dữ liệu động
+
+STL dùng chung manifest `library.ts` cho header, container và chữ ký phương thức; parser, static diagnostics và runtime đều sử dụng manifest này. Vector/adapter được lưu bằng typed sequence; priority_queue thực hiện heapify khi push/pop. Thuật toán chạy trên khoảng iterator với guard và kiểm tra const. sort/stable_sort là một sự kiện thư viện, comparator do người học định nghĩa vẫn chạy qua interpreter và có call stack. Không tuyên bố số phép so sánh giống một implementation STL cụ thể.
+
+Tham chiếu trỏ vào typed cell/offset; mỗi thay đổi cấu trúc ghi revision và vị trí bắt đầu mất hiệu lực để phát hiện iterator/element reference không hợp lệ. Với stack/queue/string, mô hình invalidation bảo thủ hơn C++ chuẩn; chưa cam kết giữ reference sau thay đổi cấu trúc. Vector capacity dùng chiến lược mô phỏng tăng gấp đôi, có thể reserve; không mô phỏng allocator thực. `long long` và `size_t` dùng BigInt nội bộ, snapshot đổi thành chuỗi thập phân để serialize mà không mất chữ số. UI dựa vào type để hiển thị số lớn không có dấu nháy. Snapshot thêm container/capacity/readonly/referenceTo; mỗi mảng được sao chép, không sửa lại lịch sử.
+
+`ContainerView.tsx` render stack dọc, queue ngang và cây max heap từ mảng heap thật. Cây giới hạn 31 nút đầu để dễ đọc, có chú thích và toàn bộ dữ liệu trong bảng Biến. `LibraryReference.tsx` liệt kê API đã thực thi; không quảng cáo toàn bộ header STL chỉ vì include được chấp nhận. Khi đổi bài mẫu, App giữ bản nháp khác bài gốc vào snippet storage trước khi thay code.
+
 ## Ranh giới an toàn
 
 Worker bảo vệ khả năng phản hồi của UI; không coi Worker là sandbox đủ mạnh để chạy JavaScript bất kỳ. Bảo vệ chính là interpreter khép kín: không eval/Function, không chuyển tên hàm thành host function, không expose DOM/fetch/storage/process. Chương trình chỉ truy cập typed cells nội bộ. CSP hạn chế script/worker/connection cùng origin. Người dùng cùng origin vẫn có quyền kiểm soát ứng dụng trong trình duyệt của chính họ; đây không phải môi trường chống người dùng kiểm soát DevTools.

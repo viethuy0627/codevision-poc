@@ -6,6 +6,7 @@ import {
   type Program,
   type DataType,
 } from "./types";
+import { SCALAR_TYPES, CONTAINERS, containerKind } from "./library";
 const types = new Set([
   "int",
   "double",
@@ -14,6 +15,10 @@ const types = new Set([
   "char",
   "string",
   "void",
+  "long",
+  "size_t",
+  "auto",
+  ...CONTAINERS,
 ]);
 const reserved = new Set([
   "if",
@@ -105,6 +110,30 @@ export class Parser {
   private type(): DataType {
     if (this.match("std")) this.expect("::");
     const t = this.take();
+    if (t.text === "long") {
+      this.expect("long");
+      return "long long";
+    }
+    if (CONTAINERS.has(t.text as import("./types").ContainerKind)) {
+      this.expect("<");
+      if (
+        CONTAINERS.has(this.peek().text as import("./types").ContainerKind) ||
+        (this.is("std") &&
+          CONTAINERS.has(
+            this.tokens[this.i + 2]?.text as import("./types").ContainerKind,
+          ))
+      )
+        this.fail(
+          "Đợt này chỉ hỗ trợ container một chiều với phần tử kiểu cơ bản.",
+        );
+      const element = this.type();
+      if (containerKind(element) || ["void", "auto"].includes(element))
+        this.fail(
+          "Đợt này chỉ hỗ trợ container một chiều với phần tử kiểu cơ bản.",
+        );
+      this.expect(">");
+      return `${t.text}<${element}>` as DataType;
+    }
     if (!types.has(t.text))
       throw new CodeError(
         `Kiểu “${t.text}” chưa được hỗ trợ.`,
@@ -115,8 +144,9 @@ export class Parser {
   }
   private isType() {
     return (
-      types.has(this.peek().text) ||
-      (this.is("std") && this.tokens[this.i + 2]?.text === "string")
+      this.peek().kind === "id" &&
+      (types.has(this.peek().text) ||
+        (this.is("std") && types.has(this.tokens[this.i + 2]?.text)))
     );
   }
   parse(): Program {
@@ -128,16 +158,29 @@ export class Parser {
         this.expect(";");
         continue;
       }
+      const readonly = this.match("const");
       const pos = this.peek(),
         type = this.type(),
+        ref = this.match("&"),
         name = this.identifier();
-      if (this.match("(")) {
-        const params: { name: string; type: DataType }[] = [];
+      const functionLike =
+        this.is("(") &&
+        (this.tokens[this.i + 1]?.text === ")" ||
+          this.tokens[this.i + 1]?.text === "const" ||
+          types.has(this.tokens[this.i + 1]?.text) ||
+          this.tokens[this.i + 1]?.text === "std");
+      if (functionLike && this.match("(")) {
+        if (readonly || ref || type === "auto")
+          this.fail("Chưa hỗ trợ hàm trả về const, tham chiếu hoặc auto.");
+        const params: import("./types").FunctionNode["params"] = [];
         if (!this.is(")")) {
           do {
+            const readonly = this.match("const");
             const type = this.type();
             if (type === "void") this.fail("Tham số void chưa được hỗ trợ.");
-            params.push({ type, name: this.identifier() });
+            if (type === "auto") this.fail("auto chưa hỗ trợ cho tham số hàm.");
+            const ref = this.match("&");
+            params.push({ type, readonly, ref, name: this.identifier() });
             if (params.length > 16) this.fail("Tối đa 16 tham số.");
           } while (this.match(","));
         }
@@ -154,7 +197,9 @@ export class Parser {
           body: this.statement(),
         });
       } else {
-        program.globals.push(this.declaration(pos, type, name));
+        program.globals.push(
+          this.declarationList(pos, type, name, readonly, ref),
+        );
         this.expect(";");
       }
     }
@@ -163,11 +208,33 @@ export class Parser {
       this.fail("Chương trình cần hàm int main() không có tham số.");
     return program;
   }
-  private declaration(pos: Token, type: DataType, name: string): Stmt {
+  private declarationList(
+    pos: Token,
+    type: DataType,
+    name: string,
+    readonly = false,
+    ref = false,
+  ): Stmt {
+    const body = [this.declaration(pos, type, name, readonly, ref)];
+    while (this.match(",")) {
+      const next = this.peek(),
+        ref = this.match("&");
+      body.push(this.declaration(next, type, this.identifier(), readonly, ref));
+    }
+    return body.length === 1 ? body[0] : { ...pos, kind: "declarations", body };
+  }
+  private declaration(
+    pos: Token,
+    type: DataType,
+    name: string,
+    readonly = false,
+    ref = false,
+  ): Stmt {
     if (type === "void") this.fail("Không thể khai báo biến void.");
     let size: Expr | undefined,
       init: Expr | undefined,
-      items: Expr[] | undefined;
+      items: Expr[] | undefined,
+      args: Expr[] | undefined;
     if (this.match("[")) {
       if (!this.is("]")) size = this.expression();
       this.expect("]");
@@ -176,7 +243,8 @@ export class Parser {
         this.fail("Mảng cần kích thước hoặc danh sách khởi tạo.");
     }
     const array = this.tokens[this.i - 1]?.text === "]";
-    if (this.match("=")) {
+    const equals = this.match("=");
+    if (equals || this.is("{")) {
       if (this.match("{")) {
         items = [];
         if (!this.is("}")) {
@@ -185,11 +253,14 @@ export class Parser {
           } while (this.match(",") && !this.is("}"));
         }
         this.expect("}");
-        if (!array) this.fail("Danh sách khởi tạo chỉ hỗ trợ cho mảng.");
+        if (!array && !containerKind(type))
+          this.fail("Danh sách khởi tạo chỉ hỗ trợ cho mảng và container.");
       } else {
         init = this.expression();
         if (array) this.fail("Khởi tạo mảng bằng danh sách { ... }.");
       }
+    } else if (this.match("(")) {
+      args = this.arguments(")");
     }
     if (array && !size)
       size = {
@@ -199,7 +270,28 @@ export class Parser {
         line: pos.line,
         column: pos.column,
       };
-    return { ...pos, kind: "declare", type, name, size, init, items };
+    return {
+      ...pos,
+      kind: "declare",
+      type,
+      name,
+      size,
+      init,
+      items,
+      args,
+      readonly,
+      ref,
+    };
+  }
+  private arguments(end: string) {
+    const args: Expr[] = [];
+    if (!this.is(end)) {
+      do {
+        args.push(this.expression());
+      } while (this.match(","));
+    }
+    this.expect(end);
+    return args;
   }
   statement(): Stmt {
     if (++this.depth > 100)
@@ -222,10 +314,12 @@ export class Parser {
       return { ...pos, kind: "block", body };
     }
     if (this.match(";")) return { ...pos, kind: "empty" };
-    if (this.isType()) {
+    if (this.isType() || this.is("const")) {
+      const readonly = this.match("const");
       const type = this.type(),
+        ref = this.match("&"),
         name = this.identifier(),
-        s = this.declaration(pos, type, name);
+        s = this.declarationList(pos, type, name, readonly, ref);
       this.expect(";");
       return s;
     }
@@ -247,16 +341,42 @@ export class Parser {
       this.expect("(");
       let init: Stmt | undefined;
       if (!this.is(";")) {
-        if (this.isType()) {
+        if (this.isType() || this.is("const")) {
+          const readonly = this.match("const");
           const p = this.peek(),
             type = this.type();
-          init = this.declaration(p, type, this.identifier());
+          const ref = this.match("&"),
+            name = this.identifier();
+          if (this.match(":")) {
+            const target = this.expression();
+            this.expect(")");
+            return {
+              ...pos,
+              kind: "range-for",
+              type,
+              name,
+              ref,
+              readonly,
+              target,
+              body: this.statement(),
+            };
+          }
+          init = this.declarationList(p, type, name, readonly, ref);
         } else init = { ...this.peek(), kind: "expr", expr: this.expression() };
       }
       this.expect(";");
       const test = this.is(";") ? undefined : this.expression();
       this.expect(";");
-      const update = this.is(")") ? undefined : this.expression();
+      const updates: Expr[] = [];
+      if (!this.is(")")) {
+        do {
+          updates.push(this.expression());
+        } while (this.match(","));
+      }
+      const update =
+        updates.length > 1
+          ? { ...updates[0], kind: "sequence" as const, items: updates }
+          : updates[0];
       this.expect(")");
       return {
         ...pos,
@@ -316,9 +436,36 @@ export class Parser {
     }
   }
   private prefix(): Expr {
+    if (this.isType()) {
+      const pos = this.peek(),
+        type = this.type();
+      this.expect("(");
+      return { ...pos, kind: "construct", type, args: this.arguments(")") };
+    }
     const pos = this.take();
     let e: Expr;
     if (pos.kind === "number") {
+      const unsigned = /ull$/i.test(pos.text),
+        integer = !pos.text.includes("."),
+        digits = pos.text.replace(/ull$|ll$/i, "");
+      if (
+        integer &&
+        (unsigned || /ll$/i.test(pos.text) || BigInt(digits) > 2147483647n)
+      ) {
+        const value = BigInt(digits);
+        if (value > (unsigned ? 18446744073709551615n : 9223372036854775807n))
+          throw new CodeError(
+            "Số nằm ngoài phạm vi 64 bit.",
+            pos.line,
+            pos.column,
+          );
+        return {
+          ...pos,
+          kind: "literal",
+          type: unsigned ? "size_t" : "long long",
+          value: digits,
+        };
+      }
       const value = Number(pos.text);
       if (
         !Number.isFinite(value) ||
@@ -339,10 +486,12 @@ export class Parser {
       e = { ...pos, kind: "literal", value: pos.text, type: pos.kind };
     else if (pos.text === "true" || pos.text === "false")
       e = { ...pos, kind: "literal", value: pos.text === "true", type: "bool" };
-    else if (pos.text === "(") {
+    else if (pos.text === "{") {
+      e = { ...pos, kind: "list", items: this.arguments("}") };
+    } else if (pos.text === "(") {
       e = this.expression();
       this.expect(")");
-    } else if (["!", "-", "+", "++", "--"].includes(pos.text)) {
+    } else if (["!", "-", "+", "++", "--", "*"].includes(pos.text)) {
       if (++this.depth > 100) this.fail("Biểu thức quá sâu.");
       try {
         e = { ...pos, kind: "unary", op: pos.text, expr: this.prefix() };
@@ -354,11 +503,19 @@ export class Parser {
       (!reserved.has(pos.text) || pos.text === "endl")
     ) {
       let name = pos.text;
+      const qualified = name === "std";
       if (name === "std") {
         this.expect("::");
         name = this.take().text;
       }
-      e = { ...pos, kind: "name", name };
+      if ((name === "greater" || name === "less") && this.match("<")) {
+        const type = this.type();
+        if (!SCALAR_TYPES.has(type) && type !== "long long")
+          this.fail("Comparator chỉ hỗ trợ kiểu cơ bản.");
+        this.expect(">");
+        name += `<${type}>`;
+      }
+      e = { ...pos, kind: "name", name: qualified ? "std::" + name : name };
     } else
       throw new CodeError(
         `Cú pháp “${pos.text}” chưa được hỗ trợ hoặc thiếu biểu thức.`,
@@ -366,7 +523,17 @@ export class Parser {
         pos.column,
       );
     while (true) {
-      if (this.match("[")) {
+      if (this.match(".")) {
+        const name = this.identifier();
+        this.expect("(");
+        e = {
+          ...pos,
+          kind: "method",
+          target: e,
+          name,
+          args: this.arguments(")"),
+        };
+      } else if (this.match("[")) {
         const index = this.expression();
         this.expect("]");
         e = { ...pos, kind: "index", target: e, index };

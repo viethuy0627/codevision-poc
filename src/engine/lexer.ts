@@ -1,4 +1,5 @@
 import { CodeError, type Position } from "./types";
+import { STANDARD_HEADERS } from "./library";
 export interface Token extends Position {
   text: string;
   kind: "id" | "number" | "string" | "char" | "symbol" | "eof";
@@ -28,9 +29,15 @@ export function tokenize(source: string): Token[] {
     if (c === "#") {
       let directive = "";
       while (i < source.length && source[i] !== "\n") directive += take();
-      if (!/^#\s*include\s*<(iostream|string|algorithm)>\s*$/.test(directive))
+      if (
+        !STANDARD_HEADERS.includes(
+          directive
+            .replace(/\s*\/\/.*$/, "")
+            .match(/^#\s*include\s*<([^>]+)>\s*$/)?.[1] ?? "",
+        )
+      )
         throw new CodeError(
-          "Chỉ hỗ trợ #include <iostream>, <string>, <algorithm>.",
+          `Header chưa được hỗ trợ. Các header hiện có: ${STANDARD_HEADERS.join(", ")}.`,
           line,
           pos.column,
         );
@@ -63,6 +70,11 @@ export function tokenize(source: string): Token[] {
       if (source[i] === ".") {
         text += take();
         while (i < source.length && /[0-9]/.test(source[i])) text += take();
+      }
+      if (source.slice(i, i + 3).toLowerCase() === "ull") {
+        text += take() + take() + take();
+      } else if (source.slice(i, i + 2).toLowerCase() === "ll") {
+        text += take() + take();
       }
       tokens.push({ ...pos, text, kind: "number" });
       continue;
@@ -146,7 +158,7 @@ export function tokenize(source: string): Token[] {
       tokens.push({ ...pos, text: two, kind: "symbol" });
       continue;
     }
-    if ("{}()[];,+-*/%!=<>".includes(c)) {
+    if ("{}()[];,+-*/%!=<>.:&".includes(c)) {
       tokens.push({ ...pos, text: take(), kind: "symbol" });
       continue;
     }

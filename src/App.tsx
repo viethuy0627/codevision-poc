@@ -47,6 +47,8 @@ import {
 } from "lucide-react";
 import { CodeEditor } from "./Editor";
 import { examples } from "./examples";
+import { ContainerView } from "./ContainerView";
+import { LibraryReference } from "./LibraryReference";
 import type { RunResult, TraceStep, Variable } from "./engine/types";
 import type { SourceDiagnostic } from "./engine/diagnostics";
 const Assistant = lazy(() => import("./ai/Assistant"));
@@ -72,12 +74,13 @@ const write = (key: string, value: unknown) => {
     return false;
   }
 };
-const format = (v: Variable["value"]) =>
+const format = (v: Variable["value"], type?: string) =>
   v === null
     ? "?"
     : Array.isArray(v)
       ? `[${v.map((x) => (x === null ? "?" : x)).join(", ")}]`
-      : typeof v === "string"
+      : typeof v === "string" &&
+          !/^(const )?(long long|size_t)( &)?$/.test(type ?? "")
         ? JSON.stringify(v)
         : String(v);
 const stored = read<{ code: string; input: string; example: string } | null>(
@@ -99,7 +102,9 @@ export default function App() {
     [speed, setSpeed] = useState(2);
   const [theme, setTheme] = useState(() => read("cv-theme", "dark")),
     [tab, setTab] = useState("variables"),
-    [modal, setModal] = useState<"library" | "saved" | "help" | null>(null),
+    [modal, setModal] = useState<
+      "library" | "reference" | "saved" | "help" | null
+    >(null),
     [search, setSearch] = useState("");
   const [saved, setSaved] = useState<Saved[]>(() => read("cv-saved", [])),
     [saveName, setSaveName] = useState(""),
@@ -107,6 +112,7 @@ export default function App() {
     [split, setSplit] = useState(47),
     [consoleOpen, setConsoleOpen] = useState(true),
     [viewMode, setViewMode] = useState("bars");
+  const [selectedData, setSelectedData] = useState("");
   const worker = useRef<Worker | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     fileInput = useRef<HTMLInputElement>(null),
@@ -117,6 +123,8 @@ export default function App() {
     step = steps[index];
   const arrays = step?.variables.filter((v) => Array.isArray(v.value)) ?? [],
     scalars = step?.variables.filter((v) => !Array.isArray(v.value)) ?? [];
+  const activeData =
+    arrays.find((v) => v.id === selectedData)?.id ?? arrays[0]?.id;
   const stop = useCallback(() => {
     worker.current?.terminate();
     worker.current = null;
@@ -235,6 +243,29 @@ export default function App() {
   };
   const loadExample = (id: string) => {
     const e = examples.find((e) => e.id === id)!;
+    if (
+      (code !== example.code || input !== example.input) &&
+      !saved.some((s) => s.code === code && s.input === input)
+    ) {
+      const list = [
+        {
+          id: crypto.randomUUID(),
+          name: `Bản nháp · ${example.name}`,
+          code,
+          input,
+          date: new Date().toLocaleString("vi-VN"),
+        },
+        ...saved,
+      ];
+      if (!write("cv-saved", list)) {
+        setNotice(
+          "Không đủ dung lượng sao lưu bản nháp. Hãy lưu hoặc xuất .cpp trước khi đổi bài.",
+        );
+        return;
+      }
+      setSaved(list);
+      setNotice("Đã giữ bản nháp trong Code đã lưu trước khi đổi bài.");
+    }
     setExampleId(id);
     setCode(e.code);
     setInput(e.input);
@@ -370,7 +401,16 @@ export default function App() {
             }}
           >
             <BookOpen size={18} /> Thư viện bài mẫu{" "}
-            <span className="count">10</span>
+            <span className="count">{examples.length}</span>
+          </button>
+          <button
+            className="nav-item"
+            onClick={() => {
+              setSearch("");
+              setModal("reference");
+            }}
+          >
+            <Layers size={18} /> Tra cứu C++ / STL
           </button>
           <button className="nav-item" onClick={() => setModal("saved")}>
             <FolderOpen size={18} /> Code đã lưu{" "}
@@ -389,7 +429,9 @@ export default function App() {
           <div className="lesson-label">THỬ MỘT BÀI MẪU</div>
           {examples
             .filter((e) =>
-              ["bubble", "binary", "factorial", "insertion"].includes(e.id),
+              ["bubble", "vector", "stack-brackets", "bfs", "heap"].includes(
+                e.id,
+              ),
             )
             .map((e) => (
               <button
@@ -461,6 +503,17 @@ export default function App() {
                 </select>
               </div>
               <div className="toolbar-spacer" />
+              <button
+                className="icon-button"
+                title="Tra cứu C++ / STL"
+                aria-label="Tra cứu thư viện C++"
+                onClick={() => {
+                  setSearch("");
+                  setModal("reference");
+                }}
+              >
+                <Layers size={16} />
+              </button>
               <button
                 className="icon-button"
                 title="Nhập mã nguồn"
@@ -624,7 +677,7 @@ export default function App() {
                       <span>
                         <Database size={13} />{" "}
                         {arrays.length
-                          ? "Dữ liệu mảng"
+                          ? "Cấu trúc dữ liệu"
                           : "Trạng thái chương trình"}
                       </span>
                       <div className="view-toggle">
@@ -645,14 +698,40 @@ export default function App() {
                       </div>
                     </div>
                     {arrays.length ? (
-                      arrays.map((v) => (
-                        <ArrayView
-                          key={v.id}
-                          variable={v}
-                          step={step}
-                          mode={viewMode}
-                        />
-                      ))
+                      <>
+                        {arrays.length > 1 && (
+                          <select
+                            className="data-select"
+                            aria-label="Cấu trúc đang xem"
+                            value={activeData}
+                            onChange={(e) => setSelectedData(e.target.value)}
+                          >
+                            {arrays.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.name} · {v.type}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {arrays
+                          .filter((v) => v.id === activeData)
+                          .map((v) =>
+                            v.container && v.container !== "vector" ? (
+                              <ContainerView
+                                key={v.id}
+                                variable={v}
+                                step={step}
+                              />
+                            ) : (
+                              <ArrayView
+                                key={v.id}
+                                variable={v}
+                                step={step}
+                                mode={viewMode}
+                              />
+                            ),
+                          )}
+                      </>
                     ) : (
                       <div className="scalar-diagram">
                         {scalars.length ? (
@@ -662,7 +741,7 @@ export default function App() {
                               className={`scalar-box ${step?.changes.includes(v.id) ? "changed" : ""}`}
                             >
                               <small>{v.type}</small>
-                              <strong>{format(v.value)}</strong>
+                              <strong>{format(v.value, v.type)}</strong>
                               <span>{v.name}</span>
                             </div>
                           ))
@@ -767,7 +846,7 @@ export default function App() {
                               </td>
                               <td
                                 className="value-cell"
-                                title={format(v.value)}
+                                title={format(v.value, v.type)}
                               >
                                 {step?.changes.includes(v.id) &&
                                   step.before.some((b) => b.id === v.id) && (
@@ -775,11 +854,12 @@ export default function App() {
                                       {format(
                                         step.before.find((b) => b.id === v.id)!
                                           .value,
+                                        v.type,
                                       )}{" "}
                                       →{" "}
                                     </span>
                                   )}
-                                {format(v.value)}
+                                {format(v.value, v.type)}
                                 {step?.changes.includes(v.id) && (
                                   <span className="change-dot" />
                                 )}
@@ -809,7 +889,9 @@ export default function App() {
                               <tr key={v.id}>
                                 <td className="mono accent">{v.address}</td>
                                 <td>{v.name}</td>
-                                <td className="mono">{format(v.value)}</td>
+                                <td className="mono">
+                                  {format(v.value, v.type)}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -835,7 +917,10 @@ export default function App() {
                               <small>
                                 {frame.variables
                                   .filter((v) => !Array.isArray(v.value))
-                                  .map((v) => `${v.name} = ${format(v.value)}`)
+                                  .map(
+                                    (v) =>
+                                      `${v.name} = ${format(v.value, v.type)}`,
+                                  )
                                   .join(" · ") || "Không có biến cục bộ"}
                               </small>
                             </div>
@@ -1115,7 +1200,9 @@ export default function App() {
                 ? "Thư viện bài mẫu"
                 : modal === "saved"
                   ? "Code đã lưu"
-                  : "Hướng dẫn và cú pháp"
+                  : modal === "reference"
+                    ? "Tra cứu C++ / STL"
+                    : "Hướng dẫn và cú pháp"
             }
           >
             <div className="modal-title">
@@ -1129,7 +1216,9 @@ export default function App() {
                     ? "Thư viện bài mẫu"
                     : modal === "saved"
                       ? "Code đã lưu"
-                      : "Bắt đầu với CodeVision"}
+                      : modal === "reference"
+                        ? "Tra cứu C++ / STL"
+                        : "Bắt đầu với CodeVision"}
                 </h2>
               </div>
               <button
@@ -1140,6 +1229,20 @@ export default function App() {
                 <X size={21} />
               </button>
             </div>
+            {modal === "reference" && (
+              <>
+                <div className="search-box">
+                  <Search size={17} />
+                  <input
+                    aria-label="Tìm thư viện STL"
+                    placeholder="vector, push_back, sort, long long…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <LibraryReference search={search} onExample={loadExample} />
+              </>
+            )}
             {modal === "library" && (
               <>
                 <div className="search-box">
@@ -1290,19 +1393,22 @@ export default function App() {
                 </p>
                 <ul>
                   <li>
-                    Kiểu int 32 bit, double, float, bool, char ASCII và string.
-                    Mỗi khai báo một biến. int main() bắt buộc.
+                    int 32 bit, long long/size_t 64 bit, double, float, bool,
+                    char ASCII, string, auto, const. Khai báo nhiều biến cùng
+                    kiểu. int main() bắt buộc.
                   </li>
                   <li>
                     Phép + − * / %, so sánh, && || !, gán = += −= *= /= %=, ++
                     và --. Chia int cắt về 0, short circuit logic.
                   </li>
                   <li>
-                    if/else, for, while, break, continue; khối và phạm vi biến.
+                    if/else, for, range-for, while, break, continue; khối và
+                    phạm vi biến.
                   </li>
                   <li>
-                    Hàm định nghĩa trước hoặc sau main, tham số theo giá trị,
-                    return, đệ quy. Không overload hoặc prototype.
+                    Hàm định nghĩa trước hoặc sau main, tham số theo giá trị
+                    hoặc tham chiếu/const tham chiếu, return, đệ quy. Không
+                    overload hoặc prototype.
                   </li>
                   <li>
                     Mảng một chiều: int a[5] = {"{1, 2}"}; hoặc int a[] ={" "}
@@ -1310,22 +1416,24 @@ export default function App() {
                   </li>
                   <li>
                     cin &gt;&gt; biến; cout &lt;&lt; biểu thức &lt;&lt; endl.
-                    string hỗ trợ nối, so sánh, nhập/xuất; cin string đọc một
-                    từ.
+                    string hỗ trợ nối, so sánh, nhập/xuất, chỉ số và substr;
+                    truy cập ký tự giới hạn ASCII. cin string đọc một từ.
                   </li>
                   <li>
-                    #include &lt;iostream&gt;, &lt;string&gt;,
-                    &lt;algorithm&gt;; using namespace std hoặc std::.
+                    vector, stack, queue, priority_queue; sort, reverse,
+                    lower_bound, unique, accumulate, iota và các hàm khác trong
+                    Tra cứu C++ / STL. #include &lt;bits/stdc++.h&gt; hoặc từng
+                    header được hỗ trợ; using namespace std hoặc std::.
                   </li>
                 </ul>
                 <h3>3. Giới hạn cần biết</h3>
                 <p>
-                  Chưa hỗ trợ vector, con trỏ, tham chiếu, struct/class,
-                  template, STL khác, mảng nhiều chiều, truyền mảng vào hàm,
-                  truy cập chỉ số string, toán tử bit, ternary, cast,
-                  long/unsigned/const, ký pháp số mũ và macro. Kích thước mảng
-                  biểu thức là tiện ích của interpreter; C++ chuẩn chỉ chấp nhận
-                  hằng số ở vị trí đó.
+                  Chưa hỗ trợ con trỏ tổng quát, struct/class, template tùy ý,
+                  map/set, container lồng nhau, mảng nhiều chiều, truyền mảng
+                  thô vào hàm, toán tử bit, ternary, static_cast, unsigned int,
+                  ký pháp số mũ và macro. Dùng vector để truyền dãy số vào hàm.
+                  Kích thước mảng biểu thức là tiện ích của interpreter; C++
+                  chuẩn chỉ chấp nhận hằng số ở vị trí đó.
                 </p>
                 <p>
                   Thứ tự đánh giá được cố định từ trái sang phải trong
@@ -1340,15 +1448,19 @@ export default function App() {
                   Code chạy qua AST trong Worker, không dùng eval, không có API
                   DOM, filesystem hoặc network cho chương trình. Worker có thể
                   bị hủy bằng nút Dừng. Giới hạn: 30.000 ký tự code, 2.500 bước,
-                  256 phần tử/mảng, 40 lớp gọi hàm, 12 MB lịch sử và worker tối
-                  đa 6 giây. Lỗi đọc biến chưa khởi tạo, vượt chỉ số và chia 0
-                  được báo rõ.
+                  256 phần tử/mảng hoặc container, 40 lớp gọi hàm, 12 MB lịch sử
+                  và worker tối đa 6 giây. Lỗi đọc biến chưa khởi tạo, vượt chỉ
+                  số và chia 0 được báo rõ. Sửa kích thước vector có thể làm
+                  iterator/tham chiếu mất hiệu lực; bộ máy phát hiện khi dùng
+                  lại. Capacity là mô phỏng, không cam kết giống chiến lược cấp
+                  phát của từng compiler.
                 </p>
                 <p>
                   Lưu tự động và code đã lưu dùng localStorage. Không đăng nhập,
-                  không analytics, không API AI. Bản production hỗ trợ offline
-                  sau khi service worker đã cache đầy đủ tài nguyên; lần tải đầu
-                  cần mạng.
+                  không analytics. AI tùy chọn chạy cục bộ qua WebGPU, cần tải
+                  mô hình lần đầu; code không gửi ra ngoài. Bản production hỗ
+                  trợ offline sau khi service worker đã cache đầy đủ tài nguyên;
+                  lần tải đầu cần mạng.
                 </p>
                 <a
                   className="doc-link"
@@ -1413,11 +1525,17 @@ function ArrayView({
     <div className="array-visual">
       <div className="array-label">
         <code>{variable.name}</code>
-        <span>{variable.type}</span>
+        <span>
+          {variable.type}
+          {variable.referenceTo ? ` · → ${variable.referenceTo}` : ""}
+        </span>
       </div>
       <div
         className={`array-items ${mode === "cells" || !numeric ? "cell-mode" : "bar-mode"}`}
       >
+        {!values.length && (
+          <div className="container-empty">Rỗng · size = 0</div>
+        )}
         {values.map((value, i) => {
           const accesses =
               step?.accesses.filter(
@@ -1452,6 +1570,12 @@ function ArrayView({
       </div>
       <div className="array-caption">
         {values.length} phần tử <span>·</span> chỉ số bắt đầu từ 0
+        {variable.container === "vector" && (
+          <span className="vector-capacity">
+            {" "}
+            · size = {values.length} · capacity = {variable.capacity} (mô phỏng)
+          </span>
+        )}
       </div>
     </div>
   );

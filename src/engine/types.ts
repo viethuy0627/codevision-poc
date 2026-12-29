@@ -1,5 +1,22 @@
+export type ScalarType =
+  | "int"
+  | "long long"
+  | "size_t"
+  | "double"
+  | "float"
+  | "bool"
+  | "char"
+  | "string"
+  | "void";
+export type ContainerKind = "vector" | "stack" | "queue" | "priority_queue";
 export type DataType =
-  "int" | "double" | "float" | "bool" | "char" | "string" | "void";
+  | ScalarType
+  | `${ContainerKind}<${ScalarType}>`
+  | "auto"
+  | "iterator"
+  | "initializer"
+  | "comparator"
+  | "function";
 export type Scalar = number | string | boolean | null;
 export interface Position {
   line: number;
@@ -13,6 +30,10 @@ export type Expr = Position &
     | { kind: "unary"; op: string; expr: Expr; postfix?: boolean }
     | { kind: "index"; target: Expr; index: Expr }
     | { kind: "call"; name: string; args: Expr[] }
+    | { kind: "method"; target: Expr; name: string; args: Expr[] }
+    | { kind: "construct"; type: DataType; args: Expr[]; list?: boolean }
+    | { kind: "list"; items: Expr[] }
+    | { kind: "sequence"; items: Expr[] }
   );
 export type Stmt = Position &
   (
@@ -24,6 +45,19 @@ export type Stmt = Position &
         size?: Expr;
         init?: Expr;
         items?: Expr[];
+        args?: Expr[];
+        readonly?: boolean;
+        ref?: boolean;
+      }
+    | { kind: "declarations"; body: Stmt[] }
+    | {
+        kind: "range-for";
+        type: DataType;
+        name: string;
+        readonly?: boolean;
+        ref?: boolean;
+        target: Expr;
+        body: Stmt;
       }
     | { kind: "expr"; expr: Expr }
     | { kind: "if"; test: Expr; then: Stmt; otherwise?: Stmt }
@@ -37,7 +71,7 @@ export type Stmt = Position &
 export interface FunctionNode extends Position {
   name: string;
   type: DataType;
-  params: { name: string; type: DataType }[];
+  params: { name: string; type: DataType; readonly?: boolean; ref?: boolean }[];
   body: Stmt;
 }
 export interface Program {
@@ -51,6 +85,10 @@ export interface Variable {
   value: Scalar | Scalar[];
   scope: string;
   address: string;
+  container?: ContainerKind;
+  capacity?: number;
+  referenceTo?: string;
+  readonly?: boolean;
 }
 export interface Frame {
   id: number;
