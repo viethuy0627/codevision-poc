@@ -1,4 +1,5 @@
 import { examples } from "./examples";
+import { practiceLessons } from "./practice";
 import type { TestCase } from "./workspace";
 export interface Lesson {
   id: string;
@@ -139,6 +140,7 @@ export const lessons: Lesson[] = [
       "    int n; cin >> n;\n    priority_queue<int,vector<int>,greater<int>> heap;\n    for(int i=0;i<n;i++){int x;cin>>x;heap.push(x);}\n    while(!heap.empty()){cout<<heap.top()<<' ';heap.pop();}",
     ),
   ),
+  ...practiceLessons,
 ];
 export function sampleLesson(id: string) {
   return examples.find((e) => e.id === id);

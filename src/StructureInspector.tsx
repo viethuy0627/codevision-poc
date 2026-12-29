@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { loadView, saveView, type ViewSettings } from "./view-settings";
+import { useState, useId, useRef, type ReactNode } from "react";
 import type { Variable, TraceStep, SnapshotValue } from "./engine/types";
 type Mode = "data" | "graph" | "list" | "tree";
 const indices = (v: SnapshotValue) =>
@@ -13,11 +14,19 @@ export function StructureInspector({
   step?: TraceStep;
   children: ReactNode;
 }) {
-  const [mode, setMode] = useState<Mode>("data"),
-    [link, setLink] = useState("next"),
-    [right, setRight] = useState("right"),
-    [root, setRoot] = useState(""),
-    [visited, setVisited] = useState("");
+  const profileKey = `${variable.scope}:${variable.name}:${variable.type}`;
+  const [settings, setSettings] = useState(() => loadView(profileKey)),
+    [viewWarning, setViewWarning] = useState("");
+  const { mode, link, right, root, visited, parent } = settings;
+  const update = (change: Partial<ViewSettings>) => {
+    const next = { ...settings, ...change };
+    setSettings(next);
+    setViewWarning(
+      saveView(profileKey, next)
+        ? ""
+        : "Chưa lưu được thiết lập hình trên thiết bị.",
+    );
+  };
   const vars = step?.variables ?? [],
     arrays = vars.filter((v) => indices(v.value)),
     scalars = vars.filter(
@@ -45,15 +54,16 @@ export function StructureInspector({
           value={mode}
           onChange={(e) => {
             const next = e.target.value as Mode;
-            setMode(next);
-            setLink(next === "tree" ? "left" : "next");
-            setRoot(
-              next === "tree"
-                ? (scalars.find((v) => v.name === "root")?.name ?? "")
-                : next === "list"
-                  ? (scalars.find((v) => v.name === "head")?.name ?? "")
-                  : "",
-            );
+            update({
+              mode: next,
+              link: next === "tree" ? "left" : "next",
+              root:
+                next === "tree"
+                  ? (scalars.find((v) => v.name === "root")?.name ?? "")
+                  : next === "list"
+                    ? (scalars.find((v) => v.name === "head")?.name ?? "")
+                    : "",
+            });
           }}
         >
           <option value="data">Dữ liệu</option>
@@ -73,17 +83,30 @@ export function StructureInspector({
       ) : (
         <>
           {mode === "graph" ? (
-            <label>
-              Biến đánh dấu nút
-              <select
-                aria-label="Biến đánh dấu nút"
-                value={visited}
-                onChange={(e) => setVisited(e.target.value)}
-              >
-                <option value="">Không tô theo visited</option>
-                {options}
-              </select>
-            </label>
+            <div className="structure-bindings">
+              <label>
+                Biến đánh dấu nút
+                <select
+                  aria-label="Biến đánh dấu nút"
+                  value={visited}
+                  onChange={(e) => update({ visited: e.target.value })}
+                >
+                  <option value="">Không tô theo visited</option>
+                  {options}
+                </select>
+              </label>
+              <label>
+                Mảng cha (đường đã khám phá)
+                <select
+                  aria-label="Mảng cha của đồ thị"
+                  value={parent}
+                  onChange={(e) => update({ parent: e.target.value })}
+                >
+                  <option value="">Không tô cây cha</option>
+                  {options}
+                </select>
+              </label>
+            </div>
           ) : (
             <div className="structure-bindings">
               <label>
@@ -91,7 +114,7 @@ export function StructureInspector({
                 <select
                   aria-label="Mảng liên kết trái hoặc next"
                   value={link}
-                  onChange={(e) => setLink(e.target.value)}
+                  onChange={(e) => update({ link: e.target.value })}
                 >
                   <option value="">Chọn mảng</option>
                   {options}
@@ -103,7 +126,7 @@ export function StructureInspector({
                   <select
                     aria-label="Mảng liên kết phải"
                     value={right}
-                    onChange={(e) => setRight(e.target.value)}
+                    onChange={(e) => update({ right: e.target.value })}
                   >
                     <option value="">Chọn mảng</option>
                     {options}
@@ -115,7 +138,7 @@ export function StructureInspector({
                 <select
                   aria-label="Biến gốc cấu trúc"
                   value={root}
-                  onChange={(e) => setRoot(e.target.value)}
+                  onChange={(e) => update({ root: e.target.value })}
                 >
                   <option value="">Chỉ số 0</option>
                   {scalars.map((v) => (
@@ -127,7 +150,25 @@ export function StructureInspector({
               </label>
             </div>
           )}
+          {viewWarning && <p role="status">{viewWarning}</p>}
+
           <StructureDiagram
+            key={mode}
+            parent={get(parent)}
+            activeEdges={
+              step?.accesses.flatMap((a) => {
+                const match = a.name.match(
+                  new RegExp("^" + variable.name + "\\[(\\d+)\\]$"),
+                );
+                if (!match || a.mode !== "read") return [];
+                const u = Number(match[1]),
+                  row = variable.value as number[][];
+                return Array.isArray(row[u]) &&
+                  Number.isInteger(row[u][a.index])
+                  ? [[u, row[u][a.index]] as [number, number]]
+                  : [];
+              }) ?? []
+            }
             mode={mode}
             values={variable.value as SnapshotValue[]}
             link={get(link)}
@@ -144,7 +185,10 @@ export function StructureInspector({
             {mode === "graph"
               ? "Mỗi hàng là danh sách chỉ số nút kề; mũi tên phản ánh cạnh trong dữ liệu. Chọn biến visited để tô trạng thái thực thi."
               : "Mô hình liên kết bằng chỉ số: -1 là rỗng. Nhãn nút lấy từ mảng đang xem; liên kết và gốc lấy từ các biến bạn chọn trong snapshot hiện tại, không phải địa chỉ con trỏ C++."}{" "}
-            Tối đa 20 nút được hiển thị; dữ liệu đầy đủ ở bảng Biến.
+            Kéo nền để di chuyển, kéo nút để chỉnh bố cục; nút có focus dùng
+            phím mũi tên. Cạnh vàng là phần tử danh sách kề vừa được đọc; cạnh
+            xanh theo mảng cha bạn chọn. Cuộn khung để xem hết hình. Tối đa 20
+            nút được hiển thị; dữ liệu đầy đủ ở bảng Biến.
           </p>
         </>
       )}
@@ -159,6 +203,8 @@ function StructureDiagram({
   root,
   visited,
   active,
+  parent,
+  activeEdges,
 }: {
   mode: Exclude<Mode, "data">;
   values: SnapshotValue[];
@@ -167,7 +213,25 @@ function StructureDiagram({
   root: number;
   visited?: number[];
   active: number[];
+  parent?: number[];
+  activeEdges: [number, number][];
 }) {
+  const [zoom, setZoom] = useState(1),
+    [pan, setPan] = useState({ x: 0, y: 0 }),
+    [overrides, setOverrides] = useState<
+      Record<number, { x: number; y: number }>
+    >({});
+  const svgRef = useRef<SVGSVGElement>(null),
+    markerId = useId().replace(/:/g, "");
+  const drag = useRef<{
+    node?: number;
+    clientX: number;
+    clientY: number;
+    x: number;
+    y: number;
+    scaleX: number;
+    scaleY: number;
+  } | null>(null);
   const n = Math.min(20, values.length),
     nodes: number[] = [],
     edges: [number, number][] = [],
@@ -176,15 +240,17 @@ function StructureDiagram({
     width = 360,
     height = 300;
   if (mode === "graph") {
+    const radius = Math.max(110, n * 10.5);
+    width = height = radius * 2 + 140;
     for (let i = 0; i < n; i++) {
       nodes.push(i);
       positions.set(i, {
         x:
-          180 +
-          125 * Math.cos((2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2),
+          width / 2 +
+          radius * Math.cos((2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2),
         y:
-          150 +
-          115 * Math.sin((2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2),
+          height / 2 +
+          radius * Math.sin((2 * Math.PI * i) / Math.max(1, n) - Math.PI / 2),
       });
       if (Array.isArray(values[i]))
         for (const neighbor of values[i] as SnapshotValue[]) {
@@ -247,12 +313,81 @@ function StructureDiagram({
     width = Math.max(360, order * (mode === "tree" ? 65 : 100) + 30);
     height = mode === "tree" ? maxDepth * 76 + 95 : 145;
   }
+  for (const i of nodes) if (overrides[i]) positions.set(i, overrides[i]);
   return (
     <>
+      <div className="tool-row diagram-controls">
+        <button
+          className="secondary"
+          aria-label="Thu nhỏ hình"
+          disabled={zoom <= 0.5}
+          onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+        >
+          −
+        </button>
+        <output aria-label="Mức phóng hình">{Math.round(zoom * 100)}%</output>
+        <button
+          className="secondary"
+          aria-label="Phóng to hình"
+          disabled={zoom >= 3}
+          onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
+        >
+          +
+        </button>
+        <button
+          className="secondary"
+          onClick={() => {
+            setZoom(1);
+            setPan({ x: 0, y: 0 });
+            setOverrides({});
+          }}
+        >
+          Đặt lại hình
+        </button>
+      </div>
       <div className="diagram-scroll">
         <svg
+          ref={svgRef}
           width={width}
           height={height}
+          viewBox={`${pan.x} ${pan.y} ${width / zoom} ${height / zoom}`}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const node = (e.target as Element).closest("[data-node]");
+            const id = node
+              ? Number(node.getAttribute("data-node"))
+              : undefined;
+            const p = id === undefined ? pan : positions.get(id)!;
+            drag.current = {
+              node: id,
+              clientX: e.clientX,
+              clientY: e.clientY,
+              x: p.x,
+              y: p.y,
+              scaleX: width / zoom / rect.width,
+              scaleY: height / zoom / rect.height,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            const dx = (e.clientX - d.clientX) * d.scaleX,
+              dy = (e.clientY - d.clientY) * d.scaleY;
+            if (d.node === undefined) setPan({ x: d.x - dx, y: d.y - dy });
+            else
+              setOverrides((v) => ({
+                ...v,
+                [d.node!]: { x: d.x + dx, y: d.y + dy },
+              }));
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
           role="img"
           aria-label={
             mode === "graph"
@@ -264,12 +399,24 @@ function StructureDiagram({
         >
           <defs>
             <marker
-              id={`arrow-${mode}`}
+              id={`arrow-${markerId}`}
               markerWidth="8"
               markerHeight="8"
-              refX="25"
+              refX="30"
+              markerUnits="userSpaceOnUse"
               refY="3"
               orient="auto"
+            >
+              <path d="M0,0 L0,6 L7,3 z" />
+            </marker>
+            <marker
+              id={`loop-${markerId}`}
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="3"
+              orient="auto"
+              markerUnits="userSpaceOnUse"
             >
               <path d="M0,0 L0,6 L7,3 z" />
             </marker>
@@ -278,13 +425,16 @@ function StructureDiagram({
             const p = positions.get(a),
               q = positions.get(b);
             return p && q ? (
-              <line
+              <path
                 key={i}
-                x1={p.x}
-                y1={p.y}
-                x2={q.x}
-                y2={q.y}
-                markerEnd={`url(#arrow-${mode})`}
+                d={
+                  a === b
+                    ? `M${p.x - 16},${p.y - 16} C${p.x - 65},${p.y - 75} ${p.x + 65},${p.y - 75} ${p.x + 16},${p.y - 16}`
+                    : `M${p.x},${p.y} L${q.x},${q.y}`
+                }
+                className={`diagram-edge ${parent?.[b] === a ? "parent-edge" : ""} ${activeEdges.some(([u, v]) => u === a && v === b) ? "active-edge" : ""}`}
+                data-edge={`${a}-${b}`}
+                markerEnd={`url(#${a === b ? "loop" : "arrow"}-${markerId})`}
               />
             ) : null;
           })}
@@ -294,6 +444,41 @@ function StructureDiagram({
             return (
               <g
                 key={i}
+                data-node={i}
+                tabIndex={0}
+                role="button"
+                aria-label={`Di chuyển nút ${i}`}
+                onKeyDown={(e) => {
+                  if (
+                    ![
+                      "ArrowLeft",
+                      "ArrowRight",
+                      "ArrowUp",
+                      "ArrowDown",
+                    ].includes(e.key)
+                  )
+                    return;
+                  e.preventDefault();
+                  setOverrides((v) => ({
+                    ...v,
+                    [i]: {
+                      x:
+                        p.x +
+                        (e.key === "ArrowRight"
+                          ? 10
+                          : e.key === "ArrowLeft"
+                            ? -10
+                            : 0),
+                      y:
+                        p.y +
+                        (e.key === "ArrowDown"
+                          ? 10
+                          : e.key === "ArrowUp"
+                            ? -10
+                            : 0),
+                    },
+                  }));
+                }}
                 transform={`translate(${p.x},${p.y})`}
                 className={`diagram-node ${visited?.[i] ? "visited" : ""} ${active.includes(i) ? "active" : ""}`}
               >

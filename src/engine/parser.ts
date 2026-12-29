@@ -46,6 +46,7 @@ const reserved = new Set([
   "cout",
   "endl",
   "using",
+  "typedef",
   "namespace",
   ...types,
 ]);
@@ -56,24 +57,66 @@ const precedence: Record<string, number> = {
   "*=": 1,
   "/=": 1,
   "%=": 1,
-  "||": 2,
-  "&&": 3,
-  "==": 4,
-  "!=": 4,
-  "<": 5,
-  ">": 5,
-  "<=": 5,
-  ">=": 5,
-  "+": 6,
-  "-": 6,
-  "*": 7,
-  "/": 7,
-  "%": 7,
+  "&=": 1,
+  "|=": 1,
+  "^=": 1,
+  "<<=": 1,
+  ">>=": 1,
+  "||": 3,
+  "&&": 4,
+  "|": 5,
+  "^": 6,
+  "&": 7,
+  "==": 8,
+  "!=": 8,
+  "<": 9,
+  ">": 9,
+  "<=": 9,
+  ">=": 9,
+  "<<": 10,
+  ">>": 10,
+  "+": 11,
+  "-": 11,
+  "*": 12,
+  "/": 12,
+  "%": 12,
 };
 export class Parser {
   private tokens: Token[];
   private i = 0;
   private depth = 0;
+  private typeDepth = 0;
+  private aliases = [new Map<string, DataType>()];
+  private alias(name: string) {
+    for (const scope of this.aliases.slice().reverse())
+      if (scope.has(name)) return scope.get(name);
+  }
+  private aliasDeclaration(): Stmt {
+    const pos = this.take(),
+      namespace = pos.text === "using" && this.match("namespace");
+    if (namespace) {
+      this.expect("std");
+      this.expect(";");
+      return { ...pos, kind: "empty" };
+    }
+    let name: string, type: DataType;
+    if (pos.text === "using") {
+      name = this.identifier();
+      this.expect("=");
+      type = this.type();
+    } else {
+      type = this.type();
+      name = this.identifier();
+    }
+    if (["auto", "void"].includes(type))
+      this.fail("Bí danh cần kiểu dữ liệu cụ thể, khác void.");
+    const scope = this.aliases.at(-1)!;
+    if (scope.has(name))
+      this.fail("Bí danh đã được khai báo trong phạm vi này.");
+    this.expect(";");
+    scope.set(name, type);
+    return { ...pos, kind: "empty" };
+  }
   constructor(source: string) {
     this.tokens = tokenize(source);
   }
@@ -116,6 +159,8 @@ export class Parser {
   private type(): DataType {
     if (this.match("std")) this.expect("::");
     const t = this.take();
+    const alias = this.alias(t.text);
+    if (alias) return alias;
     if (t.text === "long") {
       this.expect("long");
       return "long long";
@@ -124,12 +169,12 @@ export class Parser {
       CONTAINERS.has(t.text as import("./types").ContainerKind) ||
       ["pair", "greater", "less"].includes(t.text)
     ) {
-      if (++this.depth > 8) this.fail("Kiểu lồng nhau tối đa 8 lớp.");
+      if (++this.typeDepth > 8) this.fail("Kiểu lồng nhau tối đa 8 lớp.");
       this.expect("<");
       const args = [this.type()];
       while (this.match(",")) args.push(this.type());
       this.expect(">");
-      this.depth--;
+      this.typeDepth--;
       if (args.some((x) => ["void", "auto"].includes(x)))
         this.fail("Phần tử cần kiểu cụ thể.");
       const n = t.text;
@@ -162,16 +207,15 @@ export class Parser {
     return (
       this.peek().kind === "id" &&
       (types.has(this.peek().text) ||
+        this.alias(this.peek().text) !== undefined ||
         (this.is("std") && types.has(this.tokens[this.i + 2]?.text)))
     );
   }
   parse(): Program {
     const program: Program = { functions: [], globals: [] };
     while (this.peek().kind !== "eof") {
-      if (this.match("using")) {
-        this.expect("namespace");
-        this.expect("std");
-        this.expect(";");
+      if (this.is("using") || this.is("typedef")) {
+        this.aliasDeclaration();
         continue;
       }
       const readonly = this.match("const");
@@ -320,13 +364,16 @@ export class Parser {
   }
   private statementInner(): Stmt {
     const pos = this.peek();
+    if (this.is("using") || this.is("typedef")) return this.aliasDeclaration();
     if (this.match("{")) {
+      this.aliases.push(new Map());
       const body: Stmt[] = [];
       while (!this.is("}")) {
         if (this.peek().kind === "eof") this.fail("Thiếu dấu “}”.");
         body.push(this.statement());
       }
       this.expect("}");
+      this.aliases.pop();
       return { ...pos, kind: "block", body };
     }
     if (this.match(";")) return { ...pos, kind: "empty" };
@@ -425,7 +472,7 @@ export class Parser {
       const output = stream === "cout";
       do {
         this.expect(output ? "<<" : ">>");
-        values.push(this.expression());
+        values.push(this.expression(1, true));
       } while (this.is(output ? "<<" : ">>"));
       this.expect(";");
       return output
@@ -436,14 +483,26 @@ export class Parser {
     this.expect(";");
     return { ...pos, kind: "expr", expr };
   }
-  private expression(min = 1): Expr {
+  private expression(min = 1, stopShift = false): Expr {
     if (++this.depth > 100) this.fail("Biểu thức lồng nhau quá sâu.");
     try {
       let left = this.prefix();
-      while ((precedence[this.peek().text] ?? 0) >= min) {
+      while (true) {
+        if (min <= 2 && this.match("?")) {
+          const yes = this.expression();
+          this.expect(":");
+          const no = this.expression(1, stopShift);
+          left = { ...left, kind: "conditional", test: left, yes, no };
+          continue;
+        }
+        if (
+          (precedence[this.peek().text] ?? 0) < min ||
+          (stopShift && ["<<", ">>"].includes(this.peek().text))
+        )
+          break;
         const token = this.take(),
           p = precedence[token.text];
-        const right = this.expression(p + (p === 1 ? 0 : 1));
+        const right = this.expression(p + (p === 1 ? 0 : 1), stopShift);
         left = { ...token, kind: "binary", op: token.text, left, right };
       }
       return left;
@@ -507,7 +566,7 @@ export class Parser {
     } else if (pos.text === "(") {
       e = this.expression();
       this.expect(")");
-    } else if (["!", "-", "+", "++", "--", "*"].includes(pos.text)) {
+    } else if (["!", "~", "-", "+", "++", "--", "*"].includes(pos.text)) {
       if (++this.depth > 100) this.fail("Biểu thức quá sâu.");
       try {
         e = { ...pos, kind: "unary", op: pos.text, expr: this.prefix() };
@@ -516,7 +575,7 @@ export class Parser {
       }
     } else if (
       pos.kind === "id" &&
-      (!reserved.has(pos.text) || pos.text === "endl")
+      (!reserved.has(pos.text) || ["endl", "cin"].includes(pos.text))
     ) {
       let name = pos.text;
       const qualified = name === "std";

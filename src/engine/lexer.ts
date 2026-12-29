@@ -132,6 +132,14 @@ export function tokenize(source: string): Token[] {
       tokens.push({ ...pos, text, kind: quote === '"' ? "string" : "char" });
       continue;
     }
+    const three = source.slice(i, i + 3);
+    if (["<<=", ">>="].includes(three)) {
+      take();
+      take();
+      take();
+      tokens.push({ ...pos, text: three, kind: "symbol" });
+      continue;
+    }
     const two = source.slice(i, i + 2);
     if (
       [
@@ -142,6 +150,9 @@ export function tokenize(source: string): Token[] {
         "*=",
         "/=",
         "%=",
+        "&=",
+        "|=",
+        "^=",
         "==",
         "!=",
         "<=",
@@ -159,7 +170,7 @@ export function tokenize(source: string): Token[] {
       tokens.push({ ...pos, text: two, kind: "symbol" });
       continue;
     }
-    if ("{}()[];,+-*/%!=<>.:&".includes(c)) {
+    if ("{}()[];,+-*/%!=<>.:&|^~?".includes(c)) {
       tokens.push({ ...pos, text: take(), kind: "symbol" });
       continue;
     }

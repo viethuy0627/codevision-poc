@@ -1,3 +1,4 @@
+import { commonType, integralType } from "./common-type";
 import { Parser } from "./parser";
 import { tokenize, type Token } from "./lexer";
 import {
@@ -43,7 +44,6 @@ const unsupported = new Set([
   "delete",
   "switch",
   "do",
-  "typedef",
   "enum",
   "namespace",
   "template",
@@ -199,7 +199,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         report(p, `Không thể gán ${value.type} cho ${target}.`);
       return;
     }
-    if (value.type === "void")
+    if (value.type === "void" || value.type === "istream")
       report(p, "Không thể dùng giá trị trả về của hàm void ở đây.");
     else if (["iterator", "function", "comparator"].includes(target)) {
       if (value.type !== target)
@@ -297,6 +297,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
       case "construct":
         return construct(e.type, e.args.map(expression), e.args, e);
       case "name": {
+        if (["cin", "std::cin"].includes(e.name)) return { type: "istream" };
         if (e.name === "endl" || e.name === "std::endl")
           return { type: "string" };
         if (["INT_MAX", "INT_MIN", "LLONG_MAX", "LLONG_MIN"].includes(e.name))
@@ -441,6 +442,8 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
             : undefined;
         }
         if (e.op === "++" || e.op === "--") lvalue(e.expr, value);
+        if (e.op === "~" && value && !integralType(value.type))
+          report(e, "Toán tử ~ cần số nguyên, bool hoặc char.");
         if (
           value &&
           (value.array ||
@@ -449,13 +452,57 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         )
           report(e, "Toán tử này cần giá trị số, char, bool hoặc iterator.");
         return value
-          ? { ...value, type: e.op === "!" ? "bool" : value.type }
+          ? {
+              ...value,
+              type:
+                e.op === "!"
+                  ? "bool"
+                  : !["++", "--"].includes(e.op) &&
+                      ["char", "bool"].includes(value.type)
+                    ? "int"
+                    : value.type,
+            }
           : undefined;
+      }
+      case "conditional": {
+        expression(e.test);
+        const a = expression(e.yes),
+          b = expression(e.no);
+        if (!a || !b) return;
+        const type = commonType(a.type, b.type);
+        if (!type || a.array || b.array) {
+          report(
+            e,
+            "Hai nhánh ?: cần kiểu giá trị tương thích; chưa hỗ trợ ?: làm lvalue.",
+          );
+          return;
+        }
+        return { type };
       }
       case "binary": {
         const a = expression(e.left),
           b = expression(e.right),
-          assign = ["=", "+=", "-=", "*=", "/=", "%="].includes(e.op);
+          assign = [
+            "=",
+            "+=",
+            "-=",
+            "*=",
+            "/=",
+            "%=",
+            "&=",
+            "|=",
+            "^=",
+            "<<=",
+            ">>=",
+          ].includes(e.op);
+        if (
+          ["&", "|", "^", "<<", ">>", "&=", "|=", "^=", "<<=", ">>="].includes(
+            e.op,
+          )
+        ) {
+          if ((a && !integralType(a.type)) || (b && !integralType(b.type)))
+            report(e, "Toán tử bit cần số nguyên, bool hoặc char.");
+        }
         if (assign) {
           lvalue(e.left, a);
           if (a) compatible(a.type, b, e.right);
@@ -527,6 +574,21 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
         const args = e.args.map(expression),
           name = e.name.replace(/^std::/, ""),
           binding = e.name.startsWith("std::") ? undefined : find(name);
+        if (
+          name === "getline" &&
+          !binding &&
+          (!functions.has(name) || e.name.startsWith("std::"))
+        ) {
+          arity(name, args, 2, 3, e);
+          if (args[0]?.type !== "istream")
+            report(e, "Đối số đầu của getline phải là cin.");
+          if (args[1]?.type !== "string" || args[1]?.array)
+            report(e, "getline cần biến string.");
+          if (e.args[1]) lvalue(e.args[1], args[1]);
+          if (args[2] && args[2].type !== "char")
+            report(e.args[2], "Delimiter getline cần char ASCII.");
+          return { type: "istream" };
+        }
         if (binding && binding.type !== "function") {
           report(e, `“${name}” là biến, không phải hàm.`, "error", name);
           return;

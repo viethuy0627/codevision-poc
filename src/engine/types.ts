@@ -17,7 +17,8 @@ export type DataType =
   | "iterator"
   | "initializer"
   | "comparator"
-  | "function";
+  | "function"
+  | "istream";
 export type Scalar = number | string | boolean | null;
 export type SnapshotValue = Scalar | SnapshotValue[];
 export interface Position {
@@ -29,6 +30,7 @@ export type Expr = Position &
     | { kind: "literal"; value: Scalar; type: DataType }
     | { kind: "name"; name: string }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
+    | { kind: "conditional"; test: Expr; yes: Expr; no: Expr }
     | { kind: "unary"; op: string; expr: Expr; postfix?: boolean }
     | { kind: "index"; target: Expr; index: Expr }
     | { kind: "call"; name: string; args: Expr[] }

@@ -11,6 +11,7 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
+  AlertTriangle,
   BookOpen,
   Braces,
   Check,
@@ -52,6 +53,16 @@ import { LibraryReference } from "./LibraryReference";
 import { Debugger } from "./Debugger";
 import { hitsBreakpoint } from "./debug";
 import { Toolbox } from "./Toolbox";
+import { Modal } from "./Modal";
+import { RecoveryPanel, downloadText } from "./RecoveryPanel";
+import {
+  readLocal as read,
+  writeLocal as write,
+  type Draft,
+} from "./workspace";
+import { keepRevision } from "./archive";
+import { useDraftPersistence } from "./useDraftPersistence";
+import { expandResult, type WorkerResult } from "./engine/trace";
 import { displayValue } from "./display";
 import { CollectionView } from "./CollectionView";
 import { StructureInspector } from "./StructureInspector";
@@ -65,26 +76,8 @@ type Saved = {
   input: string;
   date: string;
 };
-const read = <T,>(key: string, fallback: T): T => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
-const write = (key: string, value: unknown) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
-};
 const format = displayValue;
-const stored = read<{ code: string; input: string; example: string } | null>(
-  "cv-draft",
-  null,
-);
+const stored = read<Draft | null>("cv-draft", null);
 const initial = examples.find((e) => e.id === stored?.example) ?? examples[0];
 export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
@@ -112,6 +105,14 @@ export default function App() {
     [viewMode, setViewMode] = useState("bars");
   const [selectedData, setSelectedData] = useState("");
   const [breakpoints, setBreakpoints] = useState<number[]>([]);
+  const persistence = useDraftPersistence(
+    { code, input, example: exampleId },
+    stored?.revision,
+  );
+  const opening = useRef(false);
+  const [openingDocument, setOpeningDocument] = useState(false);
+  const modalRef = useRef(modal);
+  modalRef.current = modal;
   const worker = useRef<Worker | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     fileInput = useRef<HTMLInputElement>(null),
@@ -141,12 +142,29 @@ export default function App() {
         type: "module",
       });
       worker.current = w;
-      w.onmessage = (e: MessageEvent<RunResult>) => {
+      w.onmessage = (e: MessageEvent<WorkerResult>) => {
         if (worker.current !== w) return;
-        setResult(e.data);
+        let data: RunResult;
+        try {
+          data = expandResult(e.data);
+        } catch {
+          stop();
+          setResult({
+            steps: [],
+            duration: 0,
+            error: {
+              line: 1,
+              column: 1,
+              message:
+                "Không đọc được lịch sử thực thi. Hãy tải lại trang rồi chạy lại.",
+            },
+          });
+          return;
+        }
+        setResult(data);
         setIndex(0);
         setBusy(false);
-        setPlaying(autoplay && e.data.steps.length > 1);
+        setPlaying(autoplay && data.steps.length > 1);
         w.terminate();
         worker.current = null;
         if (timer.current) clearTimeout(timer.current);
@@ -182,7 +200,9 @@ export default function App() {
     },
     [stop],
   );
-  runRef.current = () => execute(code, input);
+  runRef.current = () => {
+    if (!opening.current) execute(code, input);
+  };
   useEffect(() => {
     execute(
       stored?.code ?? initial.code,
@@ -209,12 +229,6 @@ export default function App() {
     return () => clearInterval(id);
   }, [playing, speed, steps, breakpoints]);
   useEffect(() => {
-    if (!write("cv-draft", { code, input, example: exampleId }))
-      setNotice(
-        "Không đủ dung lượng lưu tự động. Hãy xuất tệp để giữ mã nguồn.",
-      );
-  }, [code, input, exampleId]);
-  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     write("cv-theme", theme);
   }, [theme]);
@@ -225,7 +239,7 @@ export default function App() {
   }, [notice]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      if (!modalRef.current && (e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         runRef.current();
       }
@@ -243,13 +257,12 @@ export default function App() {
       setIndex(0);
     }
   };
-  const loadExample = (id: string) => {
-    setBreakpoints([]);
-    const e = examples.find((e) => e.id === id)!;
-    if (
-      (code !== example.code || input !== example.input) &&
-      !saved.some((s) => s.code === code && s.input === input)
-    ) {
+  const preserveCurrent = async () => {
+    const currentSaved = read<Saved[]>("cv-saved", []);
+    let preserved = currentSaved.some(
+      (s) => s.code === code && s.input === input,
+    );
+    if (!preserved && (code !== example.code || input !== example.input)) {
       const list = [
         {
           id: crypto.randomUUID(),
@@ -258,54 +271,83 @@ export default function App() {
           input,
           date: new Date().toLocaleString("vi-VN"),
         },
-        ...saved,
+        ...currentSaved,
       ];
-      if (!write("cv-saved", list)) {
-        setNotice(
-          "Không đủ dung lượng sao lưu bản nháp. Hãy lưu hoặc xuất .cpp trước khi đổi bài.",
-        );
+      if (write("cv-saved", list)) {
+        setSaved(list);
+        preserved = true;
+      }
+    }
+    try {
+      await keepRevision(
+        { code, input, example: exampleId },
+        "Trước khi mở code khác",
+      );
+      preserved = true;
+    } catch {
+      setNotice(
+        "Lịch sử thiết bị chưa sẵn sàng; đang giữ bản qua Code đã lưu.",
+      );
+    }
+    if (!preserved && code === example.code && input === example.input)
+      preserved = true;
+    if (!preserved)
+      setNotice(
+        "Không thể giữ bản nháp. Hãy xuất .cpp hoặc JSON trước khi đổi code.",
+      );
+    return preserved;
+  };
+  const openDocument = async (
+    source: string,
+    stdin: string,
+    id = exampleId,
+  ) => {
+    if (persistence.status === "conflict") {
+      setNotice("Hãy giải quyết xung đột giữa các tab trước khi mở code khác.");
+      return;
+    }
+    if (opening.current) return;
+    opening.current = true;
+    setOpeningDocument(true);
+    stop();
+    setResult(null);
+    setIndex(0);
+    setBusy(true);
+    try {
+      if (!(await preserveCurrent())) {
+        setBusy(false);
         return;
       }
-      setSaved(list);
-      setNotice("Đã giữ bản nháp trong Code đã lưu trước khi đổi bài.");
+      setBreakpoints([]);
+      setExampleId(id);
+      setCode(source);
+      setInput(stdin);
+      setModal(null);
+      execute(source, stdin, false);
+      return true;
+    } finally {
+      opening.current = false;
+      setOpeningDocument(false);
     }
-    setExampleId(id);
-    setCode(e.code);
-    setInput(e.input);
-    setModal(null);
-    execute(e.code, e.input, false);
+  };
+  const loadExample = (id: string) => {
+    const e = examples.find((e) => e.id === id);
+    if (e) void openDocument(e.code, e.input, id);
+  };
+  const loadCode = (source: string, stdin: string) => {
+    void openDocument(source, stdin);
   };
   const jump = (n: number) => {
     setPlaying(false);
     setIndex(Math.max(0, Math.min(steps.length - 1, n)));
   };
-  const loadCode = (source: string, stdin: string) => {
-    if (
-      code !== source &&
-      !saved.some((s) => s.code === code && s.input === input)
-    ) {
-      const list = [
-        {
-          id: crypto.randomUUID(),
-          name: `Bản nháp · ${example.name}`,
-          code,
-          input,
-          date: new Date().toLocaleString("vi-VN"),
-        },
-        ...saved,
-      ];
-      if (!write("cv-saved", list)) {
-        setNotice("Không thể sao lưu bản nháp. Hãy xuất code trước.");
-        return;
-      }
-      setSaved(list);
-    }
-    setBreakpoints([]);
-    setCode(source);
-    setInput(stdin);
-    setModal(null);
-    execute(source, stdin, false);
-  };
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key === "cv-saved") setSaved(read<Saved[]>("cv-saved", []));
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
   const play = () => {
     if (!result) {
       execute(code, input);
@@ -324,7 +366,7 @@ export default function App() {
         input,
         date: new Date().toLocaleDateString("vi-VN"),
       },
-      ...saved,
+      ...read<Saved[]>("cv-saved", []),
     ];
     if (write("cv-saved", list)) {
       setSaved(list);
@@ -508,12 +550,86 @@ export default function App() {
                 </h1>
                 <p>Viết, chạy và khám phá điều gì diễn ra sau mỗi dòng lệnh.</p>
               </div>
-              <div className="local-status">
-                <Check size={14} /> Tự động lưu cục bộ
+              <div
+                className={`local-status ${persistence.status !== "saved" ? "unsaved-status" : ""}`}
+                data-testid="save-status"
+                aria-live="polite"
+              >
+                {persistence.status === "saved" ? (
+                  <Check size={14} />
+                ) : (
+                  <AlertTriangle size={14} />
+                )}{" "}
+                {persistence.status === "saved"
+                  ? "Đã lưu cục bộ"
+                  : persistence.status === "conflict"
+                    ? "Xung đột giữa các tab"
+                    : "Chưa lưu được"}
               </div>
             </div>
           </section>
-          <section className="workbench">
+          {persistence.issues.length > 0 && <RecoveryPanel />}
+          {persistence.status === "error" && (
+            <p role="alert" className="storage-warning">
+              Chưa lưu được bản hiện tại. Hãy xuất .cpp/JSON trước khi đóng
+              trang.
+            </p>
+          )}
+          {persistence.conflict && (
+            <section className="storage-warning" aria-label="Xung đột bản nháp">
+              <p>
+                Tab khác đã lưu một bản khác. Bản bạn đang gõ vẫn được giữ
+                nguyên.
+              </p>
+              <div className="tool-row">
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    if (!(await preserveCurrent())) return;
+                    const remote = persistence.acceptRemote();
+                    if (remote) {
+                      setCode(remote.code);
+                      setInput(remote.input);
+                      setExampleId(
+                        examples.some((e) => e.id === remote.example)
+                          ? remote.example
+                          : exampleId,
+                      );
+                      setBreakpoints([]);
+                      execute(remote.code, remote.input, false);
+                    }
+                  }}
+                >
+                  Mở bản từ tab khác
+                </button>
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    if (!(await persistence.keepMine()))
+                      setNotice(
+                        "Chưa thể giữ cả hai bản. Hãy xuất dữ liệu hoặc thử lại sau.",
+                      );
+                  }}
+                >
+                  Giữ bản của tôi
+                </button>
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    downloadText("codevision-this-tab.cpp", code, "text/plain")
+                  }
+                >
+                  Xuất bản của tôi
+                </button>
+              </div>
+            </section>
+          )}
+          {persistence.historyWarning && (
+            <p className="panel-note" role="status">
+              {persistence.historyWarning}
+            </p>
+          )}
+          <section className="workbench" inert={openingDocument}>
             <div className="toolbar">
               <div className="toolbar-select">
                 <span className="cpp-icon">C++</span>
@@ -600,8 +716,8 @@ export default function App() {
                       );
                       return;
                     }
-                    edit(await file.text());
-                    setNotice(`Đã nhập ${file.name}`);
+                    if (await openDocument(await file.text(), input))
+                      setNotice(`Đã nhập ${file.name}`);
                   }
                   e.target.value = "";
                 }}
@@ -1256,7 +1372,8 @@ export default function App() {
             if (e.target === e.currentTarget) setModal(null);
           }}
         >
-          <section
+          <Modal
+            onClose={() => setModal(null)}
             className="modal"
             role="dialog"
             aria-modal="true"
@@ -1399,10 +1516,11 @@ export default function App() {
                           value={s.name}
                           maxLength={80}
                           onChange={(e) => {
-                            const list = saved.map((x) =>
-                              x.id === s.id
-                                ? { ...x, name: e.target.value }
-                                : x,
+                            const list = read<Saved[]>("cv-saved", []).map(
+                              (x) =>
+                                x.id === s.id
+                                  ? { ...x, name: e.target.value }
+                                  : x,
                             );
                             if (write("cv-saved", list)) setSaved(list);
                           }}
@@ -1414,10 +1532,7 @@ export default function App() {
                       <button
                         className="secondary"
                         onClick={() => {
-                          setCode(s.code);
-                          setInput(s.input);
-                          setModal(null);
-                          execute(s.code, s.input, false);
+                          loadCode(s.code, s.input);
                         }}
                       >
                         Mở <ArrowRight size={14} />
@@ -1426,7 +1541,9 @@ export default function App() {
                         className="icon-button danger"
                         aria-label={`Xóa ${s.name}`}
                         onClick={() => {
-                          const list = saved.filter((x) => x.id !== s.id);
+                          const list = read<Saved[]>("cv-saved", []).filter(
+                            (x) => x.id !== s.id,
+                          );
                           if (write("cv-saved", list)) setSaved(list);
                         }}
                       >
@@ -1555,7 +1672,7 @@ export default function App() {
                 </a>
               </div>
             )}
-          </section>
+          </Modal>
         </div>
       )}
       {aiOpen && (

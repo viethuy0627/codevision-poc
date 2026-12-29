@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Cập nhật độ bền dữ liệu và lộ trình 25 bài
+
+- **335/335** unit/integration pass. Đối chiếu stdout **28 bài mẫu + 59 trường hợp hợp lệ** với g++ C++17; thêm aliases, scope, promotion/short-circuit của ?:, bitwise 32/64 bit và con trỏ input getline/cin. Đây là kiểm chứng các ca cụ thể, không phải conformance toàn C++.
+- **25 lời giải / 75 ca chuẩn** được đối chiếu riêng với g++ C++17, gồm BFS/DFS/Dijkstra/topo, DP, tìm kiếm và trường hợp biên; mọi starter/solution không có diagnostics giả.
+- **58/58 E2E** production preview: 29 desktop + 29 mobile Chromium. Ca mới tái hiện mất draft khi mở snippet/import .cpp; kiểm tra lịch sử/khôi phục/giới hạn 20, raw dữ liệu lỗi và reset có lưu bản gốc, storage quota, xung đột hai tab, focus modal/Tab/Escape, lọc đề và phản hồi ca biên, graph zoom/pan/node drag/keyboard/reset/binding/cha/cạnh vừa đọc/self-loop.
+- Roundtrip compact-v1 cho 28 bài mẫu, đệ quy, reference, lỗi từng phần và output. Kiểm tra snapshot cũ không đổi, checkpoint, budget và từ chối tham chiếu hỏng. Fixture đệ quy có JSON compact dưới 55% JSON trace đầy đủ; đây không phải đo RAM heap hoặc benchmark chung. Cả 4 thuật toán so sánh chạy đúng với 16 phần tử đảo ngược và có trùng, không tăng guard chung.
+- Lint, type-check, build, diff check pass; npm audit **0 vulnerabilities**. Không thêm dependency runtime, backend, API trả phí hoặc larger runner. PR chạy kiểm tra nhưng không deploy, quyền Pages/OIDC chỉ ở job deploy; Dependabot npm/Actions hàng tháng không auto-merge.
+- Đã xem ảnh desktop/mobile và sửa bố cục binding, khả năng cuộn khung đồ thị. Nút xuất JSON nằm trước danh sách lịch sử. Quản lý storage kiểm tra cả lúc đọc và ghi; import backup cũ vẫn tương thích. Các kho raw lỗi xuất riêng, không nằm trong JSON.
+- Giới hạn: lịch sử cục bộ không bảo đảm chống xóa dữ liệu; localStorage revision phát hiện xung đột nhưng không phải khóa giao dịch phân tán cho hai lượt ghi chính xác đồng thời. Persistent storage do browser quyết định. Linked List/BST vẫn là chỉ số; ?: là giá trị và còn giới hạn suy ra kiểu iterator; stream API chỉ có subset đã nêu. Chưa kiểm thử Safari/iOS vật lý. AI UI/privacy được kiểm tra lại; không tải lại mô hình GPU trong đợt sửa này.
+
 ## Cập nhật Bàn học, cấu trúc lồng nhau và duy trì dữ liệu
 
 - **247/247** unit/integration pass local. **28 bài mẫu + 45 trường hợp hợp lệ** có stdout khớp g++ C++17, gồm vector lồng nhau, pair/map/set/min heap, arrow iterator, bản sao độc lập và chuyển entry map sang pair tường minh. Không suy rộng thành tương đương toàn bộ C++17.

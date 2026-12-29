@@ -8,7 +8,7 @@ export const advancedExamples: Example[] = [
     category: "Đồ thị",
     difficulty: "Trung bình",
     description:
-      "Vector lồng nhau lưu danh sách kề thật. Trong Chế độ hình, chọn Đồ thị và biến visited để theo dõi BFS.",
+      "Vector lồng nhau lưu danh sách kề thật. Chọn Đồ thị, visited và mảng parent để theo dõi BFS/cây đường đi; có thể phóng và kéo nút.",
     concepts: "vector<vector<int>> · queue · BFS · graph",
     input: "5 4\n0 1\n0 2\n1 3\n2 4",
     expected: "0 1 2 3 4 ",
@@ -20,11 +20,12 @@ export const advancedExamples: Example[] = [
         graph[u].push_back(v); graph[v].push_back(u);
     }
     vector<int> visited(n, 0);
+    vector<int> parent(n, -1);
     queue<int> frontier; frontier.push(0); visited[0]=1;
     while (!frontier.empty()) {
         int u=frontier.front(); frontier.pop(); cout << u << ' ';
         for (int v : graph[u]) {
-            if (!visited[v]) { visited[v]=1; frontier.push(v); }
+            if (!visited[v]) { visited[v]=1; parent[v]=u; frontier.push(v); }
         }
     }`),
   },

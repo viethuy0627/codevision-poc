@@ -397,3 +397,95 @@
     flex-wrap: wrap;
   }
 }
+
+.storage-warning,
+.recovery-panel {
+  border: 1px solid #bb8736;
+  background: var(--panel);
+  padding: 14px 18px;
+  border-radius: 6px;
+  margin: 12px 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.history-panel,
+.storage-health {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 16px 0;
+}
+.revision-card {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.revision-card pre {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  padding: 10px;
+}
+.lesson-filters {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.lesson-filters label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.lesson-filters input,
+.lesson-filters select {
+  width: 100%;
+}
+.diagram-scroll svg {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.diagram-scroll svg:active {
+  cursor: grabbing;
+}
+.diagram-node {
+  cursor: move;
+}
+.diagram-node:focus circle {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+.diagram-scroll .diagram-edge {
+  fill: none;
+}
+.diagram-scroll .parent-edge {
+  stroke: #6ccfb5;
+  stroke-width: 3;
+}
+.diagram-scroll .active-edge {
+  stroke: #e1ae65;
+  stroke-width: 4;
+}
+.diagram-controls {
+  justify-content: center;
+  gap: 12px;
+}
+.diagram-controls output {
+  min-width: 45px;
+  text-align: center;
+}
+
+.unsaved-status {
+  color: #e1ae65;
+}
+
+.visual-content:has(.diagram-scroll) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 18px;
+}
+[data-theme="light"] .unsaved-status {
+  color: #805610;
+}

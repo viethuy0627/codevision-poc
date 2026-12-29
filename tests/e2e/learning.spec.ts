@@ -104,7 +104,7 @@ test("bài tập, gợi ý, chấm ca chuẩn và tiến độ qua reload", asyn
   await expect(
     dialog.getByRole("heading", { name: "✓ Tính tổng hai số" }),
   ).toBeVisible();
-  await expect(dialog).toContainText("1/5 bài hoàn thành");
+  await expect(dialog).toContainText("1/25 bài hoàn thành");
 });
 test("so sánh thuật toán bằng chương trình C++ và số đếm", async ({
   page,

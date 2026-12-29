@@ -3,14 +3,11 @@ import {
   type CompletionContext,
   type Completion,
 } from "@codemirror/autocomplete";
-import {
-  BUILTINS,
-  containerKind,
-  methodSpec,
-} from "./engine/library";
+import { BUILTINS, containerKind, methodSpec } from "./engine/library";
 import { Parser } from "./engine/parser";
 import type { DataType, Stmt } from "./engine/types";
 const signatures: Record<string, string> = {
+  getline: "(cin,string[,delimiter])",
   push_back: "(value) → void",
   resize: "(size[, value]) → void",
   insert: "(pos,value) / (value)",
@@ -137,6 +134,8 @@ export function cppCompletion(context: CompletionContext) {
       "string",
       "const",
       "auto",
+      "using",
+      "typedef",
       "return",
       "break",
       "continue",

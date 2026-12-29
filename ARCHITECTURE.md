@@ -5,7 +5,7 @@ Static React + TypeScript + Vite. CodeMirror 6 cho editor, SVG icon từ Lucide,
 ```text
 Editor + stdin → Worker → Tokenizer → Recursive-descent / Pratt parser → AST
   → Runtime (scope + call frames + typed cells + guards)
-  → TraceStep[] → Timeline → Visualization + Variables + Memory + Stack + Console
+  → CompactTrace (pool + deltas + checkpoints) → RunResult decoder → Timeline → Visualization + Variables + Memory + Stack + Console
 ```
 
 `src/engine/types.ts` định nghĩa LanguageAdapter, AST và schema trace dùng chung. Token có dòng/cột; parser phân tích cú pháp, không dùng regex để giả lập chương trình. Regex chỉ phục vụ phân loại ký tự, directive cho phép và input số. Interpreter duyệt AST, quản lý scope bằng Map, phép chia nguyên, chuyển kiểu, mảng, lời gọi hàm và đệ quy. Kiểm tra khai báo, kiểu và truy cập được thực hiện khi chạy; chưa có pass semantic analysis tĩnh đầy đủ.
@@ -24,15 +24,15 @@ STL dùng chung manifest `library.ts` cho header, container và chữ ký phươ
 
 Tham chiếu trỏ vào typed cell/offset; mỗi thay đổi cấu trúc ghi revision và vị trí bắt đầu mất hiệu lực để phát hiện iterator/element reference không hợp lệ. Với stack/queue/string, mô hình invalidation bảo thủ hơn C++ chuẩn; chưa cam kết giữ reference sau thay đổi cấu trúc. Vector capacity dùng chiến lược mô phỏng tăng gấp đôi, có thể reserve; không mô phỏng allocator thực. `long long` và `size_t` dùng BigInt nội bộ, snapshot đổi thành chuỗi thập phân để serialize mà không mất chữ số. UI dựa vào type để hiển thị số lớn không có dấu nháy. Snapshot thêm container/capacity/readonly/referenceTo; mỗi mảng được sao chép, không sửa lại lịch sử.
 
-`ContainerView.tsx` render stack dọc, queue ngang và cây max heap từ mảng heap thật. Cây giới hạn 31 nút đầu để dễ đọc, có chú thích và toàn bộ dữ liệu trong bảng Biến. `LibraryReference.tsx` liệt kê API đã thực thi; không quảng cáo toàn bộ header STL chỉ vì include được chấp nhận. Khi đổi bài mẫu, App giữ bản nháp khác bài gốc vào snippet storage trước khi thay code.
+`ContainerView.tsx` render stack dọc, queue ngang và cây max heap từ mảng heap thật. Cây giới hạn 31 nút đầu để dễ đọc, có chú thích và toàn bộ dữ liệu trong bảng Biến. `LibraryReference.tsx` liệt kê API đã thực thi; không quảng cáo toàn bộ header STL chỉ vì include được chấp nhận. App dùng một luồng mở tài liệu cho mẫu/snippet/lời giải/tệp/lịch sử, cất bản hiện tại trước khi đổi, chặn thao tác cạnh tranh khi đang cất.
 
 ## Ranh giới an toàn
 
 Worker bảo vệ khả năng phản hồi của UI; không coi Worker là sandbox đủ mạnh để chạy JavaScript bất kỳ. Bảo vệ chính là interpreter khép kín: không eval/Function, không chuyển tên hàm thành host function, không expose DOM/fetch/storage/process. Chương trình chỉ truy cập typed cells nội bộ. CSP hạn chế script/worker/connection cùng origin. Người dùng cùng origin vẫn có quyền kiểm soát ứng dụng trong trình duyệt của chính họ; đây không phải môi trường chống người dùng kiểm soát DevTools.
 
-Guard: 30k ký tự code; parser depth 100; 2.500 trace events; 50k operations; 2,5 giây runtime kiểm tra tại mỗi operation; watchdog main thread hủy Worker sau 6 giây; 40 frames; 256 phần tử/mảng; 2.000 cell dữ liệu; 12 MB ước lượng JSON UTF-16 trace; output 10k ký tự; chuỗi 2.048 ký tự. Stop terminate worker ngay.
+Guard: 30k ký tự code; parser depth 100; 2.500 trace events; 50k operations; 2,5 giây runtime kiểm tra tại mỗi operation; watchdog main thread hủy Worker sau 6 giây; 40 frames; 256 phần tử/mảng; 2.000 cell dữ liệu; 12 MB ước lượng JSON UTF-16 pool/delta/checkpoint trace; output 10k ký tự; chuỗi 2.048 ký tự. Stop terminate worker ngay.
 
-Không gửi source/input lên server. localStorage giữ draft, snippet, theme; không lưu trace. Không analytics/cookie đăng nhập/database. Service worker production cache tài nguyên ứng dụng (không cache code người dùng), theo content hash; cache cũ được dọn khi phiên bản mới activate. Module Worker cùng origin; tất cả tài nguyên cần chạy có trong build.
+Không gửi source/input lên server. localStorage giữ draft, snippet, theme; không lưu trace. IndexedDB lưu tối đa 20 phiên bản và 10 bản gốc dữ liệu lỗi. Không analytics/cookie đăng nhập/database máy chủ. Service worker production cache tài nguyên ứng dụng (không cache code người dùng), theo content hash; cache cũ được dọn khi phiên bản mới activate. Module Worker cùng origin; tất cả tài nguyên cần chạy có trong build.
 
 AI tùy chọn dùng `src/ai/Assistant.tsx` (lazy UI), `ai.worker.ts` (WebLLM local GPU), context/model/network modules. Không tải model khi chỉ mở website/drawer. Network cho AI chỉ GET/HEAD tệp công khai đã ghim; code và prompt không ra máy chủ. CSP cho phép WASM và kết nối tới kho model/CDN cần thiết. Worker model ~6 MB được loại khỏi shell precache và chỉ tải khi người dùng chọn. Model weights không nằm trong build. Xem AI_LOCAL.md.
 
@@ -42,10 +42,18 @@ Các phần tử compound chứa typed child cell riêng. Cast/copy clone đệ 
 
 `debug.ts` tìm snapshot kế tiếp theo dòng, frame ID và depth. `Debugger.tsx` điều khiển phát lại, điểm dừng, watch và dự đoán. Worker vẫn tạo trace trước, không tạm dừng process native hoặc cho thay đổi state giữa chừng. CodeMirror gutter nhận breakpoint qua StateEffect; thay source xóa breakpoint. Completion là source riêng, dùng AST khi parse được và mẫu khai báo khi đang viết dở; không chạy code.
 
-`run-client.ts` tạo Worker độc lập cho mỗi ca, AbortSignal và watchdog terminate. `Toolbox.tsx` chạy suite tuần tự, không giữ mọi trace trong bộ nhớ; chỉ giữ output/kết quả, tạo lại trace khi người học chọn xem một ca. Grading bài chuẩn độc lập với test tự sửa. `learning.ts` chứa đề, gợi ý, starter, test và code thuật toán so sánh; mọi bộ đếm so sánh/ghi nằm trong code C++ có thể xem được. `workspace.ts` kiểm tra backup trước khi ghi, merge snippet theo code/input, sửa ID trùng và rollback các khóa được quản lý nếu lỗi ghi.
+`run-client.ts` tạo Worker độc lập cho mỗi ca, AbortSignal và watchdog terminate. `Toolbox.tsx` chạy suite tuần tự, không giữ mọi trace trong bộ nhớ; chỉ giữ output/kết quả, tạo lại trace khi người học chọn xem một ca. Grading bài chuẩn độc lập với test tự sửa. `learning.ts` và `practice.ts` chứa 25 đề, gợi ý, starter, test và code thuật toán so sánh; mọi bộ đếm so sánh/ghi nằm trong code C++ có thể xem được. `workspace.ts` kiểm tra backup trước khi ghi, merge snippet theo code/input, sửa ID trùng và rollback các khóa được quản lý nếu lỗi ghi.
 
 `StructureInspector.tsx` ràng buộc rõ các biến để vẽ danh sách kề hoặc liên kết chỉ số, có giới hạn nút/cạnh; không suy đoán struct/pointer từ tên biến. `CollectionView.tsx` hiển thị compound snapshots, `display.ts` giữ định dạng kiểu khi số 64 bit serialize thành string. Tất cả tài nguyên mới được đưa vào shell offline; weights AI vẫn opt-in và không nằm trong backup.
 
 ## Mở rộng
 
 Thêm adapter thực thi thật trả RunResult theo schema hiện tại, cùng kiểm thử đối chiếu. Runtime lớn nên lazy-load. Chỉ thêm lựa chọn ngôn ngữ khi adapter hoạt động. Tiếp theo nên tách explanation/semantic analysis thành module riêng và bổ sung property-based differential tests.
+
+## Lưu trữ và trace dạng gọn
+
+`TraceRecorder` intern snapshot theo giá trị đầy đủ (kể cả type/readonly/reference metadata), chia sẻ đối tượng không đổi và tạo sự kiện set/remove/order, output append, stack dùng ID. Có checkpoint mỗi 64 sự kiện. Worker gửi compact-v1, UI giải mã về RunResult dùng chung; bước trước/sau và stack chia sẻ pool bất biến. Timeline vẫn giữ các mảng tham chiếu của mọi bước để replay trực tiếp; chưa phải stream lazy hoặc phép đo RAM heap thực. Test roundtrip kiểm tra mọi bài mẫu, đệ quy, output và lỗi từng phần.
+
+`workspace.ts` kiểm tra schema ngay khi đọc localStorage; mục lỗi bị chặn ghi và raw được cất qua `archive.ts`, chỉ đặt lại sau khi transaction phục hồi hoàn tất. `useDraftPersistence.ts` gắn revision/writer, đọc lại trước khi ghi và nghe storage event để phát hiện thay đổi từ tab khác. Đây là phát hiện xung đột cục bộ, không phải đồng bộ phân tán hoặc cam kết khóa giao dịch localStorage giữa hai tab ghi đúng cùng thời điểm. Lịch sử IndexedDB dùng transaction readwrite, dedupe bản liên tiếp, prune còn 20.
+
+`Modal.tsx` đặt nền inert, focus ban đầu, vòng Tab/Shift+Tab, Escape và trả focus. `view-settings.ts` nhớ binding của 20 biến theo scope/name/type, nằm trong backup. Graph highlight cạnh theo access thật và đường cha theo mảng được người học chọn; kéo hình không thay đổi dữ liệu C++.

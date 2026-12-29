@@ -70,6 +70,7 @@ export const STANDARD_HEADERS = [
   "set",
 ];
 export const BUILTINS = new Set([
+  "getline",
   "swap",
   "sort",
   "stable_sort",

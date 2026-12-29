@@ -5,14 +5,14 @@ Mở biểu tượng quyển sách trên thanh công cụ, hoặc **Bàn học &
 ## Test case
 
 - Thêm tối đa 10 ca, mỗi ca có tên, stdin và output mong đợi. Chạy từng ca hoặc toàn bộ trên code đang mở.
-- Mặc định bỏ khác biệt khoảng trắng như nhiều bài chấm thuật toán. Bỏ chọn để so khớp chính xác sau khi chuẩn hóa CRLF thành LF. Kết quả giữ input, output thực tế, lỗi có dòng và vị trí khác biệt đầu tiên trong output gốc.
+- Mặc định bỏ khác biệt khoảng trắng như nhiều bài chấm thuật toán. Bỏ chọn để so khớp chính xác sau khi chuẩn hóa CRLF thành LF. Ca chuẩn mới có giải thích trường hợp biên khi chưa đạt; lỗi runtime có gợi ý kiểm tra theo nhóm lỗi (không gọi AI). Kết quả giữ input, output thực tế, lỗi có dòng và vị trí khác biệt đầu tiên trong output gốc.
 - Mỗi ca khởi tạo Worker mới. Dừng hủy ca đang chạy; đóng cửa sổ cũng hủy công việc. Các ca chưa chạy không được coi là đạt hoặc sai.
 - **Xem trực quan ca này** mở trace của code hiện tại với stdin tương ứng.
 - Bộ test công khai cho tự học, không phải hệ thống thi có test bí mật hay cơ chế chống gian lận. Giới hạn engine áp dụng cho từng ca: source 30k ký tự, 2.500 bước, 50k operations, 2,5 giây runtime/watchdog 6 giây, trace 12 MB.
 
 ## Bài tập
 
-5 bài thực hành ban đầu: tổng hai số 64 bit, tổng vector, sắp xếp/bỏ trùng, tần suất bằng map và min heap. Mỗi bài có đề, code khởi đầu, 3 mức gợi ý, lời giải tham khảo và 3 test chuẩn.
+25 bài thực hành theo 6 chủ đề: nhập môn, vector/STL, cấu trúc dữ liệu, tìm kiếm/kỹ thuật, đồ thị và quy hoạch động. Có BFS/DFS/Dijkstra/Kahn, prefix sum, hai con trỏ, sliding window, Fibonacci/cầu thang/đổi xu/LIS/balo 0/1. Tìm theo tên/đề và lọc theo chủ đề hoặc tiến độ. Mỗi bài có đề, code khởi đầu, 3 mức gợi ý, lời giải tham khảo và 3 test chuẩn.
 
 **Bắt đầu** sao lưu code đang sửa rồi mở code khởi đầu. Sau khi viết, vào Bộ test case và chọn **Chấm bài**. Tiến độ chỉ cập nhật khi bộ test chuẩn của bài chạy xong, không dựa vào các ca tự chỉnh. Chấm bài chuẩn bỏ khác biệt khoảng trắng. Lời giải xem riêng; mở lời giải không tự đánh dấu hoàn thành. Tiến độ/lần chấm lưu cục bộ và có trong bản JSON sao lưu.
 
@@ -33,12 +33,12 @@ Ctrl+Space mở gợi ý, Enter chấp nhận. Có tên đã khai báo, API STL 
 
 ## So sánh thuật toán
 
-Chọn Bubble, Insertion, Selection hoặc Merge Sort và nhập cùng một dãy tối đa 10 số int. Hai chương trình C++ được tạo rồi chạy qua cùng interpreter. Xem/mở code để kiểm chứng bộ đếm:
+Chọn Bubble, Insertion, Selection hoặc Merge Sort và nhập cùng một dãy tối đa 16 số int. Hai chương trình C++ được tạo rồi chạy qua cùng interpreter. Xem/mở code để kiểm chứng bộ đếm:
 
 - `comparisons`: số so sánh giữa phần tử/giá trị đang sắp xếp; không đếm điều kiện điều khiển vòng lặp.
 - `writes`: số lần ghi vào dãy `a`; không tính biến tạm hay ghi buffer phụ.
 
-Không dùng thời gian trình duyệt để tuyên bố benchmark. Complexity note chỉ mô tả thuật toán mẫu, không suy luận Big O cho code tùy ý. Giới hạn 10 phần tử để Merge Sort có trace đệ quy dễ xem trong ngân sách bộ nhớ hiện tại.
+Không dùng thời gian trình duyệt để tuyên bố benchmark. Complexity note chỉ mô tả thuật toán mẫu, không suy luận Big O cho code tùy ý. Giới hạn 16 phần tử được kiểm thử với dãy đảo ngược và nhiều giá trị trùng sau khi dùng trace dạng gọn; các guard còn lại vẫn áp dụng.
 
 ## Hình cấu trúc dữ liệu
 
@@ -48,5 +48,7 @@ Chọn biến đang xem, rồi **Chế độ hình cấu trúc**:
 - Đồ thị: mỗi hàng của vector lồng nhau là danh sách chỉ số nút kề. Mũi tên phản ánh cạnh; chọn mảng visited để tô trạng thái từ snapshot. Không tự suy đoán ma trận kề.
 - Linked list: mảng đang xem chứa giá trị; chọn mảng next và biến head. Chỉ số -1 biểu diễn rỗng.
 - Cây/BST: chọn mảng giá trị, left/right và root. Hình phản ánh liên kết đã chọn, không tự sửa cây hoặc giả định mọi cây đều có tính chất BST.
+
+Dùng nút +/- để zoom (50–300%), kéo nền để pan hoặc kéo nút đổi bố cục; focus nút rồi dùng phím mũi tên cũng được. Đặt lại hình xóa dịch chuyển/zoom. Cạnh vàng là phần tử danh sách kề vừa được đọc; chọn mảng cha để tô cây khám phá/đường đi có trong snapshot (không tự suy đoán). Binding được nhớ trên thiết bị và có trong JSON.
 
 Các hình liên kết dùng **chỉ số**, chưa thực thi struct/pointer C++ tổng quát. Có 3 bài mẫu riêng cho BFS danh sách kề, Linked List chỉ số và BST chỉ số. Hình tối đa 20 nút/80 cạnh graph, heap 31 nút; cảnh báo liên kết vượt chỉ số hoặc chu trình, dữ liệu đầy đủ vẫn ở bảng Biến. Bảng vector lồng nhau giới hạn 32 hàng × 32 cột khi hiển thị.

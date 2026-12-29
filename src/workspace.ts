@@ -1,8 +1,17 @@
+import {
+  keepRecovery,
+  keepRevision,
+  revisionHistory,
+  recoveryHistory,
+  importRevisions,
+  type Revision,
+} from "./archive";
 export interface TestCase {
   id: string;
   name: string;
   input: string;
   expected: string;
+  note?: string;
 }
 export interface LessonProgress {
   completed: boolean;
@@ -16,21 +25,110 @@ export const storageKeys = [
   "cv-tests",
   "cv-progress",
   "cv-active-lesson",
+  "cv-views",
 ] as const;
 export function readLocal<T>(key: string, fallback: T): T {
+  let raw: string | null = null;
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
-  } catch {
+    raw = localStorage.getItem(key);
+    const value = JSON.parse(raw ?? "null");
+    if (
+      value != null &&
+      storageKeys.includes(key as (typeof storageKeys)[number])
+    )
+      validateBackup({
+        format: "CodeVision",
+        version: 1,
+        data: { [key]: value },
+      });
+    return value ?? fallback;
+  } catch (error) {
+    if (raw !== null)
+      reportStorageIssue(
+        key,
+        raw,
+        error instanceof Error ? error.message : "Dữ liệu không hợp lệ.",
+      );
     return fallback;
   }
 }
 export function writeLocal(key: string, value: unknown) {
+  if (storageIssues.has(key)) return false;
   try {
+    if (storageKeys.includes(key as (typeof storageKeys)[number]))
+      validateBackup({
+        format: "CodeVision",
+        version: 1,
+        data: { [key]: value },
+      });
     localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
   }
+}
+export interface StorageIssue {
+  key: string;
+  raw: string;
+  reason: string;
+}
+const storageIssues = new Map<string, StorageIssue>();
+function reportStorageIssue(key: string, raw: string, reason: string) {
+  if (storageIssues.get(key)?.raw === raw) return;
+  storageIssues.set(key, { key, raw, reason });
+  void keepRecovery({ key, raw, reason }).catch(() => {});
+  if (typeof window !== "undefined")
+    queueMicrotask(() => window.dispatchEvent(new Event("cv-storage-issue")));
+}
+export function getStorageIssues() {
+  return [...storageIssues.values()];
+}
+export async function resetStoredKey(key: string) {
+  const issue = storageIssues.get(key);
+  if (!issue) return;
+  await keepRecovery(issue);
+  if (localStorage.getItem(key) === issue.raw) localStorage.removeItem(key);
+  storageIssues.delete(key);
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new Event("cv-storage-issue"));
+}
+export interface Draft {
+  code: string;
+  input: string;
+  example: string;
+  revision?: string;
+  writer?: string;
+  updatedAt?: number;
+}
+export type DraftWrite =
+  | { ok: true; draft: Draft }
+  | { ok: false; kind: "conflict"; draft: Draft }
+  | { ok: false; kind: "storage" };
+export function persistDraft(
+  draft: Draft,
+  writer: string,
+  expected: string,
+): DraftWrite {
+  const latest = readLocal<Draft | null>("cv-draft", null);
+  if (storageIssues.has("cv-draft")) return { ok: false, kind: "storage" };
+  if (
+    latest &&
+    latest.code === draft.code &&
+    latest.input === draft.input &&
+    latest.example === draft.example
+  )
+    return { ok: true, draft: latest };
+  if (latest && (latest.revision ?? "legacy") !== expected)
+    return { ok: false, kind: "conflict", draft: latest };
+  const next = {
+    ...draft,
+    writer,
+    revision: crypto.randomUUID(),
+    updatedAt: Date.now(),
+  };
+  return writeLocal("cv-draft", next)
+    ? { ok: true, draft: next }
+    : { ok: false, kind: "storage" };
 }
 export function normalizeOutput(value: string, whitespace: boolean) {
   return whitespace
@@ -55,6 +153,7 @@ export interface Backup {
   version: 1;
   createdAt: string;
   data: Record<string, unknown>;
+  history?: Revision[];
 }
 export function makeBackup(): Backup {
   return {
@@ -83,7 +182,13 @@ export function validateBackup(raw: unknown): Backup {
       !record(v) ||
       !bounded(v.code, 1000000) ||
       !bounded(v.input, 1000000) ||
-      !bounded(v.example, 80)
+      !bounded(v.example, 80) ||
+      (v.revision !== undefined && !bounded(v.revision, 100)) ||
+      (v.writer !== undefined && !bounded(v.writer, 100)) ||
+      (v.updatedAt !== undefined &&
+        (typeof v.updatedAt !== "number" ||
+          !Number.isFinite(v.updatedAt) ||
+          v.updatedAt < 0))
     )
       throw Error("Bản nháp trong tệp không hợp lệ.");
   }
@@ -115,7 +220,8 @@ export function validateBackup(raw: unknown): Backup {
           !bounded(v.id, 100) ||
           !bounded(v.name, 100) ||
           !bounded(v.input, 8000) ||
-          !bounded(v.expected, 10000),
+          !bounded(v.expected, 10000) ||
+          (v.note !== undefined && !bounded(v.note, 500)),
       )
     )
       throw Error("Bộ test trong tệp không hợp lệ.");
@@ -144,6 +250,23 @@ export function validateBackup(raw: unknown): Backup {
     throw Error("Theme trong tệp không hợp lệ.");
   if (d["cv-active-lesson"] != null && !bounded(d["cv-active-lesson"], 100))
     throw Error("Bài đang luyện không hợp lệ.");
+  if (d["cv-views"] != null) {
+    const views = d["cv-views"];
+    if (
+      !record(views) ||
+      Object.keys(views).length > 20 ||
+      Object.entries(views).some(
+        ([key, v]) =>
+          key.length > 240 ||
+          !record(v) ||
+          !["data", "graph", "list", "tree"].includes(String(v.mode)) ||
+          ["link", "right", "root", "visited", "parent"].some(
+            (k) => !bounded(v[k], 100),
+          ),
+      )
+    )
+      throw Error("Thiết lập hình cấu trúc không hợp lệ.");
+  }
   return {
     format: "CodeVision",
     version: 1,
@@ -157,6 +280,10 @@ export function restoreBackup(raw: unknown) {
   const backup = validateBackup(raw),
     before = Object.fromEntries(
       storageKeys.map((k) => [k, localStorage.getItem(k)]),
+    );
+  if (getStorageIssues().some((x) => x.key in backup.data))
+    throw Error(
+      "Hãy cất/đặt lại mục dữ liệu lỗi trong phần Phục hồi trước khi nhập bản sao lưu.",
     );
   const imported = (backup.data["cv-saved"] ?? []) as {
     id: string;
@@ -218,3 +345,41 @@ export function restoreBackup(raw: unknown) {
     );
   }
 }
+export async function exportWorkspace() {
+  const backup = makeBackup();
+  try {
+    backup.history = await revisionHistory();
+  } catch {
+    /* The current workspace remains exportable if IndexedDB is unavailable. */
+  }
+  return backup;
+}
+export async function importWorkspace(raw: unknown) {
+  const backup = validateBackup(raw);
+  let history: Revision[] = [];
+  if (record(raw) && raw.history !== undefined) {
+    if (
+      !Array.isArray(raw.history) ||
+      raw.history.length > 20 ||
+      raw.history.some(
+        (r) =>
+          !record(r) ||
+          !bounded(r.code, 1000000) ||
+          !bounded(r.input, 1000000) ||
+          !bounded(r.example, 80) ||
+          !bounded(r.reason, 200) ||
+          !bounded(r.id, 100) ||
+          typeof r.createdAt !== "number" ||
+          !Number.isFinite(r.createdAt),
+      )
+    )
+      throw Error("Lịch sử trong bản sao lưu không hợp lệ.");
+    history = raw.history as unknown as Revision[];
+  }
+  if (history.length) await importRevisions(history);
+  const current = readLocal<Draft | null>("cv-draft", null);
+  if (current)
+    await keepRevision(current, "Trước khi khôi phục").catch(() => {});
+  restoreBackup(backup);
+}
+export { revisionHistory, recoveryHistory };

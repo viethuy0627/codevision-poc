@@ -15,23 +15,34 @@
 - 28 bài mẫu có mô tả, chủ đề, độ khó, input/output và kiến thức; tìm kiếm thư viện. Thêm 12 bài DSA với vector/STL, prefix sum, two pointers, sliding window, BFS, heap và sàng nguyên tố.
 - vector lồng nhau và pair/map/set với iterator, tham chiếu, size/capacity mô phỏng; stack LIFO, queue FIFO và priority_queue max heap có hình riêng từ snapshot thật.
 - Tập con algorithm/numeric/cmath; long long chính xác bằng BigInt nội bộ, size_t 64 bit, const/auto, range-for, nhiều biến trong một khai báo. Tra cứu C++ / STL có ví dụ và giới hạn từng thư viện.
-- Tự giữ bản sửa hiện tại vào Code đã lưu trước khi đổi bài mẫu; không đổi bài nếu lưu thất bại.
+- Tự giữ bản sửa hiện tại vào Code đã lưu trước khi mở code khác; không đổi bài nếu lưu thất bại.
 - Draft tự lưu, nhiều snippet, đổi tên/xóa, import/export .cpp, sao chép code, theme nhớ qua reload.
 - Thống kê số sự kiện điều kiện, swap và ghi mảng. Complexity note chỉ cho bài mẫu đã biết.
-- Offline sau khi service worker production đã cache đầy đủ. Không API AI bên ngoài, tài khoản, backend hoặc database.
+- Offline sau khi service worker production đã cache đầy đủ. Không API AI bên ngoài, tài khoản, backend hoặc database máy chủ.
 - Hỏi AI 0 đồng phí inference bằng WebLLM + Qwen2.5-Coder 1.5B trên WebGPU: câu hỏi tiếng Việt, đính kèm code/lỗi/snapshot tùy chọn, stream, dừng, xóa model cache. Chỉ tải khi chọn; không API key hoặc gửi code lên máy chủ. Cần thiết bị hỗ trợ và tải khoảng 869 MB lần đầu; không bảo đảm chất lượng như model cloud lớn.
 
 ## Chưa triển khai
 
-Ngôn ngữ khác, đầy đủ C++/STL, struct/class, comparator class tùy biến, Beginner/Advanced/Prediction Mode, Algorithm Comparison, suy luận Big O cho mã tùy ý, con trỏ C++ tổng quát, input tương tác lúc đang chạy, đồng bộ cloud, debugger native sửa process giữa chừng và lỗi semantic tĩnh toàn chương trình. Graph từ danh sách kề và Linked List/BST bằng chỉ số đã có; chưa có runtime struct/pointer tổng quát.
+Ngôn ngữ khác, đầy đủ C++/STL, struct/class, comparator class tùy biến, Beginner/Advanced Mode, suy luận Big O cho mã tùy ý, con trỏ C++ tổng quát, input tương tác lúc đang chạy, đồng bộ cloud, debugger native sửa process giữa chừng và lỗi semantic tĩnh toàn chương trình. Graph từ danh sách kề và Linked List/BST bằng chỉ số đã có; chưa có runtime struct/pointer tổng quát.
 
 ## Bàn học và công cụ
 
 - Replay debugger: breakpoint gutter, chạy tới dòng/điểm dừng, step into/over/out dựa trên call stack, watch và dự đoán giá trị từ snapshot.
 - Bộ test tối đa 10 ca, output diff, so khớp exact/token whitespace, hủy Worker, mở trực quan một ca.
-- 5 bài thực hành với starter, gợi ý, lời giải, ca chuẩn và tiến độ local.
-- So sánh Bubble/Insertion/Selection/Merge trên cùng tối đa 10 số, bộ đếm minh bạch trong C++ và mở code để kiểm chứng.
+- 25 bài thực hành với starter, gợi ý, lời giải, ca chuẩn và tiến độ local.
+- So sánh Bubble/Insertion/Selection/Merge trên cùng tối đa 16 số, bộ đếm minh bạch trong C++ và mở code để kiểm chứng.
 - Gợi ý CodeMirror, snippet, API STL và tên khai báo; Ctrl+Space/Enter; giữ Tab thụt lề.
 - JSON backup/restore cho draft/snippet/theme/test/progress; kiểm tra schema, giữ bản nháp và rollback storage nếu lỗi.
 
 Chi tiết và giới hạn: [LEARNING.md](LEARNING.md), [MAINTENANCE.md](MAINTENANCE.md).
+
+## Độ bền và học DSA mở rộng
+
+- 20 phiên bản trong IndexedDB; mọi đường mở tài liệu đều giữ code hiện tại; JSON kèm lịch sử và binding.
+- Kiểm tra schema ngay khi đọc storage; dữ liệu lỗi được giữ nguyên và có xuất/cất bản gốc riêng. Không tự xóa bài khi storage lỗi.
+- Trạng thái đã lưu/chưa lưu/xung đột; cảnh báo hai tab, chọn bản và giữ bản còn lại trong lịch sử khi có thể.
+- Dung lượng ước tính, yêu cầu persistent storage theo khả năng trình duyệt và nhắc sao lưu sau một tuần; không coi lịch sử cục bộ là bản sao ngoài thiết bị.
+- Focus trap, Escape và trả focus cho modal; graph kéo nền/nút, zoom, self-loop, cạnh vừa đọc và mảng cha, nhớ binding.
+- Bí danh using/typedef, biểu thức điều kiện dạng giá trị, bitwise 32/64 bit, getline có delimiter ASCII; công khai giới hạn trong SUPPORTED_SYNTAX.md.
+- Trace delta + checkpoint mỗi 64 bước, chia sẻ snapshot không đổi; giữ ngưỡng thực thi và tăng so sánh lên 16 phần tử sau kiểm thử.
+- CI chạy cho PR; chỉ job deploy main có quyền Pages/OIDC. Dependabot kiểm tra npm và Actions mỗi tháng, không auto-merge.

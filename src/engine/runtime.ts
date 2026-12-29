@@ -1,4 +1,6 @@
+import { commonType, integralType } from "./common-type";
 import { Parser } from "./parser";
+import { TraceRecorder } from "./trace";
 import {
   CodeError,
   type Access,
@@ -96,11 +98,11 @@ export class Runtime {
   private serial = 0;
   private frameSerial = 0;
   private operations = 0;
-  private traceBytes = 0;
+  private trace = new TraceRecorder();
   private output = "";
   private accesses: Access[] = [];
   private started = 0;
-  private input: string[] = [];
+  private input = "";
   private inputIndex = 0;
   private current: Position = { line: 1, column: 1 };
   execute(code: string, input = ""): RunResult {
@@ -108,7 +110,7 @@ export class Runtime {
     try {
       const program = new Parser(code).parse();
       this.functions = program.functions;
-      this.input = input.trim() ? input.trim().split(/\s+/) : [];
+      this.input = input.replace(/\r\n/g, "\n");
       this.contexts.push({
         id: 0,
         name: "global",
@@ -376,10 +378,7 @@ export class Runtime {
       accesses: [...this.accesses],
     };
     this.accesses = [];
-    this.traceBytes += JSON.stringify(step).length * 2;
-    if (this.traceBytes > LIMITS.traceBytes)
-      this.fail("Lịch sử vượt giới hạn 12 MB. Hãy dùng dữ liệu nhỏ hơn.", pos);
-    this.steps.push(step);
+    this.steps.push(this.trace.push(step));
   }
   private lookup(name: string): Cell {
     const found = this.findCell(name);
@@ -397,6 +396,8 @@ export class Runtime {
   }
   private cast(value: RV, type: DataType): Value {
     value = this.unpack(value);
+    if (value.type === "istream" || type === "istream")
+      this.fail("Kết quả getline chỉ dùng trực tiếp hoặc trong điều kiện.");
     if (compound(type)) {
       if (!Array.isArray(value.value))
         this.fail(`Cần dữ liệu container cho ${type}.`);
@@ -507,13 +508,15 @@ export class Runtime {
       r.value === null ||
       r.type === "void" ||
       r.type === "string" ||
-      ["iterator", "function", "comparator", "initializer"].includes(r.type)
+      ["istream", "iterator", "function", "comparator", "initializer"].includes(
+        r.type,
+      )
     )
       this.fail("Phép toán cần giá trị số, bool hoặc char.");
     return r.type === "char" ? String(r.value).charCodeAt(0) : Number(r.value);
   }
   private truth(r: RV) {
-    return this.numeric(r) !== 0;
+    return r.type === "istream" ? Boolean(r.value) : this.numeric(r) !== 0;
   }
   private ref(e: Expr): Ref {
     this.guard(e);
@@ -691,6 +694,7 @@ export class Runtime {
   private binary(op: string, a: RV, b: RV): RV {
     a = this.unpack(a);
     b = this.unpack(b);
+    if (["&", "|", "^", "<<", ">>"].includes(op)) return this.bitwise(op, a, b);
     if (
       a.iterator ||
       b.iterator ||
@@ -929,6 +933,8 @@ export class Runtime {
         }
         const v = this.eval(e.expr);
         if (e.op === "!") return { type: "bool", value: !this.truth(v) };
+        if (e.op === "~")
+          return this.bitwise("^", v, { type: "int", value: -1 });
         if (v.type === "long long" || v.type === "size_t")
           return {
             type: v.type,
@@ -949,12 +955,41 @@ export class Runtime {
           ),
         };
       }
+      case "conditional": {
+        const type = commonType(
+          this.expressionType(e.yes),
+          this.expressionType(e.no),
+        );
+        if (!type)
+          this.fail(
+            "Hai nhánh ?: cần kiểu giá trị tương thích; không hỗ trợ ?: làm lvalue.",
+            e,
+          );
+        const selected = this.eval(
+          this.truth(this.eval(e.test)) ? e.yes : e.no,
+        );
+        return { type, value: this.cast(selected, type) };
+      }
       case "binary": {
-        if (["=", "+=", "-=", "*=", "/=", "%="].includes(e.op)) {
+        if (
+          [
+            "=",
+            "+=",
+            "-=",
+            "*=",
+            "/=",
+            "%=",
+            "&=",
+            "|=",
+            "^=",
+            "<<=",
+            ">>=",
+          ].includes(e.op)
+        ) {
           const ref = this.ref(e.left);
           const a = e.op === "=" ? undefined : this.read(ref);
           const b = this.eval(e.right);
-          return this.write(ref, a ? this.binary(e.op[0], a, b) : b);
+          return this.write(ref, a ? this.binary(e.op.slice(0, -1), a, b) : b);
         }
         const a = this.eval(e.left);
         if (e.op === "&&")
@@ -971,6 +1006,13 @@ export class Runtime {
       }
       case "call": {
         const name = e.name.replace(/^std::/, "");
+        if (
+          name === "getline" &&
+          (e.name.startsWith("std::") ||
+            (!this.functions.some((f) => f.name === name) &&
+              !this.findCell(name)))
+        )
+          return this.getLine(e);
         const binding = e.name.startsWith("std::")
           ? undefined
           : this.findCell(name);
@@ -1076,6 +1118,8 @@ export class Runtime {
           : JSON.stringify(value);
   }
   private label(e: Expr): string {
+    if (e.kind === "conditional")
+      return `${this.label(e.test)} ? ${this.label(e.yes)} : ${this.label(e.no)}`;
     if (e.kind === "name") return e.name;
     if (e.kind === "literal") return this.show(e.value);
     if (e.kind === "member") return `${this.label(e.target)}.${e.name}`;
@@ -1098,6 +1142,11 @@ export class Runtime {
     const names = new Set<string>();
     const walk = (x: Expr) => {
       if (x.kind === "name" && x.name !== "endl") names.add(x.name);
+      if (x.kind === "conditional") {
+        walk(x.test);
+        walk(x.yes);
+        walk(x.no);
+      }
       if (x.kind === "binary") {
         walk(x.left);
         walk(x.right);
@@ -1428,7 +1477,7 @@ export class Runtime {
           .map((e) => {
             const v = this.eval(e);
             if (
-              v.type === "void" ||
+              ["void", "istream"].includes(v.type) ||
               Array.isArray(v.value) ||
               ["iterator", "function", "comparator"].includes(v.type)
             )
@@ -1455,7 +1504,7 @@ export class Runtime {
         const messages: string[] = [];
         for (const e of s.targets) {
           const ref = this.ref(e),
-            token = this.input[this.inputIndex++];
+            token = this.nextToken();
           if (token === undefined)
             this.fail(
               "Thiếu dữ liệu đầu vào. Điền đủ giá trị trong ô stdin rồi chạy lại.",
@@ -1473,8 +1522,7 @@ export class Runtime {
           if (type === "char") {
             value = token[0];
             if (token.length > 1) {
-              this.inputIndex--;
-              this.input[this.inputIndex] = token.slice(1);
+              this.inputIndex -= token.length - 1;
             }
           } else if (type === "long long" || type === "size_t") {
             if (!/^[+-]?\d+$/.test(token))
@@ -1505,6 +1553,210 @@ export class Runtime {
         this.emit(s, "input", `Đọc dữ liệu đầu vào: ${messages.join("; ")}.`);
         return;
       }
+    }
+  }
+  private nextToken() {
+    while (
+      this.inputIndex < this.input.length &&
+      /\s/.test(this.input[this.inputIndex])
+    )
+      this.inputIndex++;
+    const start = this.inputIndex;
+    while (
+      this.inputIndex < this.input.length &&
+      !/\s/.test(this.input[this.inputIndex])
+    )
+      this.inputIndex++;
+    return start === this.inputIndex
+      ? undefined
+      : this.input.slice(start, this.inputIndex);
+  }
+  private getLine(e: Extract<Expr, { kind: "call" }>): RV {
+    if (
+      e.args.length < 2 ||
+      e.args.length > 3 ||
+      e.args[0].kind !== "name" ||
+      !["cin", "std::cin"].includes(e.args[0].name)
+    )
+      this.fail("getline cần (cin, biến string [, char]).", e);
+    const ref = this.ref(e.args[1]);
+    if (this.read(ref).type !== "string")
+      this.fail("getline cần biến string có thể ghi.", e.args[1]);
+    let delimiter = "\n";
+    if (e.args[2]) {
+      const d = this.eval(e.args[2]);
+      if (d.type !== "char")
+        this.fail("Delimiter getline cần char ASCII.", e.args[2]);
+      delimiter = String(d.value);
+    }
+    const start = this.inputIndex,
+      end = this.input.indexOf(delimiter, start),
+      found = end !== -1;
+    this.inputIndex = found ? end + 1 : this.input.length;
+    this.write(ref, {
+      type: "string",
+      value: this.input.slice(start, found ? end : this.input.length),
+    });
+    const ok = found || start < this.input.length;
+    this.emit(
+      e,
+      "input",
+      `getline: đọc dòng vào ${this.label(e.args[1])}${ok ? "." : "; đã hết input."}`,
+    );
+    return { type: "istream", value: ok };
+  }
+  private bitwise(op: string, a: RV, b: RV): RV {
+    if (!integralType(a.type) || !integralType(b.type))
+      this.fail("Toán tử bit cần kiểu số nguyên, bool hoặc char.");
+    const shift = op === "<<" || op === ">>",
+      type = shift
+        ? ["long long", "size_t"].includes(a.type)
+          ? a.type
+          : "int"
+        : ["bool", "char"].includes(commonType(a.type, b.type)!)
+          ? "int"
+          : commonType(a.type, b.type)!;
+    const width = type === "int" ? 32 : 64;
+    const x = BigInt(this.cast(a, type) as number | bigint),
+      y = shift
+        ? BigInt(
+            b.type === "char"
+              ? String(b.value).charCodeAt(0)
+              : (b.value as number | bigint),
+          )
+        : BigInt(this.cast(b, type) as number | bigint);
+    if (shift && (y < 0n || y >= BigInt(width)))
+      this.fail(`Số bit dịch phải trong [0, ${width - 1}].`);
+    if (
+      op === "<<" &&
+      type !== "size_t" &&
+      (x < 0n || x << y >= 1n << BigInt(width))
+    )
+      this.fail("Dịch trái số âm hoặc vượt phạm vi C++17.");
+    let v =
+      op === "&"
+        ? x & y
+        : op === "|"
+          ? x | y
+          : op === "^"
+            ? x ^ y
+            : op === "<<"
+              ? x << y
+              : x >> y;
+    v = type === "size_t" ? BigInt.asUintN(width, v) : BigInt.asIntN(width, v);
+    return { type, value: type === "int" ? Number(v) : v };
+  }
+  // Type inspection never evaluates a branch or mutates the program.
+  private expressionType(e: Expr): DataType {
+    switch (e.kind) {
+      case "literal":
+      case "construct":
+        return e.type;
+      case "name": {
+        if (["INT_MAX", "INT_MIN"].includes(e.name)) return "int";
+        if (["LLONG_MAX", "LLONG_MIN"].includes(e.name)) return "long long";
+        return this.lookup(e.name).type;
+      }
+      case "conditional":
+        return (
+          commonType(this.expressionType(e.yes), this.expressionType(e.no)) ??
+          "void"
+        );
+      case "binary": {
+        const a = this.expressionType(e.left),
+          b = this.expressionType(e.right);
+        if (
+          [
+            "=",
+            "+=",
+            "-=",
+            "*=",
+            "/=",
+            "%=",
+            "&=",
+            "|=",
+            "^=",
+            "<<=",
+            ">>=",
+          ].includes(e.op)
+        )
+          return a;
+        if (["==", "!=", "<", ">", "<=", ">=", "&&", "||"].includes(e.op))
+          return "bool";
+        if (["<<", ">>"].includes(e.op))
+          return ["long long", "size_t"].includes(a) ? a : "int";
+        const type = commonType(a, b);
+        return type && ["char", "bool"].includes(type)
+          ? "int"
+          : (type ?? "void");
+      }
+      case "unary": {
+        const a = this.expressionType(e.expr);
+        if (e.op === "!") return "bool";
+        if (e.op === "*") {
+          if (e.expr.kind === "name") {
+            const c = this.lookup(e.expr.name);
+            return c.iterator
+              ? c.iterator.cell.type === "string"
+                ? "char"
+                : elementType(c.iterator.cell.type)
+              : c.type;
+          }
+          return "void";
+        }
+        return ["++", "--"].includes(e.op)
+          ? a
+          : ["char", "bool"].includes(a)
+            ? "int"
+            : a;
+      }
+      case "index": {
+        const t = this.expressionType(e.target);
+        return t === "string"
+          ? "char"
+          : containerKind(t) === "map"
+            ? templateArgs(t)[1]
+            : elementType(t);
+      }
+      case "member":
+        return (
+          templateArgs(this.expressionType(e.target))[
+            e.name === "first" ? 0 : 1
+          ] ?? "void"
+        );
+      case "method": {
+        const t = this.expressionType(e.target),
+          r = methodSpec(t, e.name)?.result;
+        return r === "element"
+          ? t === "string"
+            ? "char"
+            : containerKind(t) === "map"
+              ? templateArgs(t)[1]
+              : elementType(t)
+          : r === "insert-result"
+            ? "void"
+            : (r ?? "void");
+      }
+      case "call": {
+        const name = e.name.replace(/^std::/, ""),
+          binding = this.findCell(name),
+          fn = this.functions.find(
+            (f) =>
+              f.name === (binding?.type === "function" ? binding.value : name),
+          );
+        if (fn && !e.name.startsWith("std::")) return fn.type;
+        if (["sqrt", "pow"].includes(name)) return "double";
+        if (["binary_search", "is_sorted"].includes(name)) return "bool";
+        if (["count", "distance"].includes(name)) return "long long";
+        if (name === "accumulate") return this.expressionType(e.args[2]);
+        if (["min", "max", "abs", "gcd", "lcm"].includes(name))
+          return this.expressionType(e.args[0]);
+        return "void";
+      }
+      case "sequence":
+        return this.expressionType(e.items.at(-1)!);
+      default:
+        return "void";
     }
   }
   private call(name: string, args: RV[], pos: Position): RV {

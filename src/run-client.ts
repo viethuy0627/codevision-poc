@@ -1,4 +1,5 @@
 import type { RunResult } from "./engine/types";
+import { expandResult, type WorkerResult } from "./engine/trace";
 export function runCode(
   code: string,
   input: string,
@@ -26,9 +27,17 @@ export function runCode(
       reject(new Error("Đã dừng Worker sau 6 giây."));
     }, 6000);
     signal?.addEventListener("abort", abort, { once: true });
-    worker.onmessage = (e: MessageEvent<RunResult>) => {
+    worker.onmessage = (e: MessageEvent<WorkerResult>) => {
       cleanup();
-      resolve(e.data);
+      try {
+        resolve(expandResult(e.data));
+      } catch {
+        reject(
+          new Error(
+            "Không đọc được lịch sử thực thi. Hãy tải lại trang rồi chạy lại.",
+          ),
+        );
+      }
     };
     worker.onerror = () => {
       cleanup();

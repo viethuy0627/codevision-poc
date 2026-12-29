@@ -1,3 +1,4 @@
+import { languageCases } from "./language-fixtures";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { differentialCases as originalCases } from "./dsa-fixtures";
 import { collectionCases } from "./collections-fixtures";
 const differentialCases: [string, string, string?][] = [
   ...originalCases,
+  ...languageCases,
   ...collectionCases.map(([name, body]) => [name, body] as [string, string]),
 ];
 const available =
@@ -61,7 +63,7 @@ it.skipIf(!available)(
           differentialCases
             .map(([, body], i) => `void fixture${i}(){${body}}`)
             .join("\n") +
-          `\nint main(){int choice;cin>>choice;switch(choice){${differentialCases.map((_, i) => `case ${i}:fixture${i}();break;`).join("")}}}`,
+          `\nint main(){int choice;cin>>choice;cin.ignore();switch(choice){${differentialCases.map((_, i) => `case ${i}:fixture${i}();break;`).join("")}}}`,
       );
       execFileSync(
         "g++",

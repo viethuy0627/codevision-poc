@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { runCode } from "./run-client";
 import {
+  RecoveryPanel,
+  HistoryPanel,
+  StorageHealth,
+  downloadText,
+} from "./RecoveryPanel";
+import {
   lessons,
   comparisonCode,
   sortingNames,
@@ -11,8 +17,8 @@ import {
   writeLocal,
   normalizeOutput,
   outputDifference,
-  makeBackup,
-  restoreBackup,
+  exportWorkspace,
+  importWorkspace,
   type TestCase,
   type LessonProgress,
 } from "./workspace";
@@ -53,7 +59,10 @@ export function Toolbox({
     [hintCounts, setHintCounts] = useState<Record<string, number>>({}),
     [activeLesson, setActiveLesson] = useState<string | null>(() =>
       readLocal("cv-active-lesson", null),
-    );
+    ),
+    [lessonSearch, setLessonSearch] = useState(""),
+    [stage, setStage] = useState(""),
+    [completion, setCompletion] = useState("all");
   const control = useRef<AbortController | null>(null),
     token = useRef(0);
   useEffect(
@@ -119,11 +128,12 @@ export function Toolbox({
       !controller.signal.aborted
     ) {
       const all = list.every((r) => r.passed),
+        latest = readLocal<Record<string, LessonProgress>>("cv-progress", {}),
         next = {
-          ...progress,
+          ...latest,
           [lessonId]: {
-            completed: all || progress[lessonId]?.completed === true,
-            attempts: (progress[lessonId]?.attempts ?? 0) + 1,
+            completed: all || latest[lessonId]?.completed === true,
+            attempts: (latest[lessonId]?.attempts ?? 0) + 1,
             lastRun: new Date().toISOString(),
           },
         };
@@ -310,6 +320,12 @@ export function Toolbox({
                   {r.passed ? "✓ Đạt" : "✕ Chưa đạt"} · {r.test.name}
                 </h4>
                 <p>{r.error ?? `${r.steps} bước thực thi`}</p>
+                {!r.passed && r.test.note && (
+                  <p className="lesson-hint">Ca này kiểm tra: {r.test.note}</p>
+                )}
+                {!r.passed && r.error && (
+                  <p className="panel-note">{caseAdvice(r.error)}</p>
+                )}
                 {!r.passed && !r.error && (
                   <p>
                     Khác biệt đầu tiên trong output gốc: dòng{" "}
@@ -345,89 +361,148 @@ export function Toolbox({
             {lessons.length} bài hoàn thành. Mở đề để viết lời giải; dùng nút
             Chấm bài trong Bộ test case để kiểm tra bằng các ca chuẩn.
           </p>
-          {lessons.map((l) => (
-            <article className="reference-card" key={l.id}>
-              <span className="badge">{l.stage}</span>
-              <h3>
-                {progress[l.id]?.completed ? "✓ " : ""}
-                {l.title}
-              </h3>
-              <p>{l.prompt}</p>
-              <p className="panel-note">
-                {l.tests.length} ca chuẩn · {progress[l.id]?.attempts ?? 0} lần
-                chấm
-              </p>
-              <div className="tool-row">
-                <button
-                  className="secondary"
-                  disabled={running}
-                  onClick={() => {
-                    writeLocal("cv-active-lesson", l.id);
-                    setActiveLesson(l.id);
-                    updateCases(l.tests);
-                    onLoad(l.starter, l.tests[0].input);
-                  }}
-                >
-                  Bắt đầu {l.title}
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    setHintCounts({
-                      ...hintCounts,
-                      [l.id]: Math.min(
-                        (hintCounts[l.id] ?? 0) + 1,
-                        l.hints.length,
-                      ),
-                    })
-                  }
-                >
-                  Gợi ý {Math.min((hintCounts[l.id] ?? 0) + 1, l.hints.length)}/
-                  {l.hints.length}
-                </button>
-              </div>
-              {l.hints.slice(0, hintCounts[l.id] ?? 0).map((h, i) => (
-                <p className="lesson-hint" key={i}>
-                  {i + 1}. {h}
+          <div className="lesson-filters tool-row">
+            <label>
+              Tìm bài
+              <input
+                aria-label="Tìm bài tập"
+                value={lessonSearch}
+                onChange={(e) => setLessonSearch(e.target.value)}
+                placeholder="BFS, vector, quy hoạch động…"
+              />
+            </label>
+            <label>
+              Chủ đề
+              <select
+                aria-label="Lọc chủ đề bài tập"
+                value={stage}
+                onChange={(e) => setStage(e.target.value)}
+              >
+                <option value="">Tất cả chủ đề</option>
+                {[...new Set(lessons.map((l) => l.stage))].sort().map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Tiến độ
+              <select
+                aria-label="Lọc tiến độ bài tập"
+                value={completion}
+                onChange={(e) => setCompletion(e.target.value)}
+              >
+                <option value="all">Tất cả</option>
+                <option value="todo">Chưa hoàn thành</option>
+                <option value="done">Đã hoàn thành</option>
+              </select>
+            </label>
+          </div>
+          {lessons
+            .filter(
+              (l) =>
+                (!stage || l.stage === stage) &&
+                `${l.title} ${l.prompt} ${l.stage}`
+                  .toLocaleLowerCase("vi-VN")
+                  .includes(lessonSearch.toLocaleLowerCase("vi-VN")) &&
+                (completion === "all" ||
+                  Boolean(progress[l.id]?.completed) ===
+                    (completion === "done")),
+            )
+            .map((l) => (
+              <article className="reference-card" key={l.id}>
+                <span className="badge">{l.stage}</span>
+                <h3>
+                  {progress[l.id]?.completed ? "✓ " : ""}
+                  {l.title}
+                </h3>
+                <p>{l.prompt}</p>
+                <p className="panel-note">
+                  {l.tests.length} ca chuẩn · {progress[l.id]?.attempts ?? 0}{" "}
+                  lần chấm
                 </p>
-              ))}
-              <details>
-                <summary>Xem lời giải tham khảo</summary>
-                <pre>{l.solution}</pre>
-                <button
-                  className="secondary"
-                  disabled={running}
-                  onClick={() => onLoad(l.solution, l.tests[0].input)}
-                >
-                  Mở lời giải {l.title}
-                </button>
-              </details>
-            </article>
-          ))}
+                <div className="tool-row">
+                  <button
+                    className="secondary"
+                    disabled={running}
+                    onClick={() => {
+                      writeLocal("cv-active-lesson", l.id);
+                      setActiveLesson(l.id);
+                      updateCases(l.tests);
+                      onLoad(l.starter, l.tests[0].input);
+                    }}
+                  >
+                    Bắt đầu {l.title}
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      setHintCounts({
+                        ...hintCounts,
+                        [l.id]: Math.min(
+                          (hintCounts[l.id] ?? 0) + 1,
+                          l.hints.length,
+                        ),
+                      })
+                    }
+                  >
+                    Gợi ý{" "}
+                    {Math.min((hintCounts[l.id] ?? 0) + 1, l.hints.length)}/
+                    {l.hints.length}
+                  </button>
+                </div>
+                {l.hints.slice(0, hintCounts[l.id] ?? 0).map((h, i) => (
+                  <p className="lesson-hint" key={i}>
+                    {i + 1}. {h}
+                  </p>
+                ))}
+                <details>
+                  <summary>Xem lời giải tham khảo</summary>
+                  <pre>{l.solution}</pre>
+                  <button
+                    className="secondary"
+                    disabled={running}
+                    onClick={() => onLoad(l.solution, l.tests[0].input)}
+                  >
+                    Mở lời giải {l.title}
+                  </button>
+                </details>
+              </article>
+            ))}
         </div>
       )}
       {tab === "compare" && <Comparison onLoad={onLoad} />}
       {tab === "backup" && (
         <div className="backup-content">
+          <RecoveryPanel />
+          <StorageHealth />
           <h3>Giữ chủ động với dữ liệu của bạn</h3>
           <p>
             Code, bộ test và tiến độ lưu trong trình duyệt, không được đồng bộ
             lên GitHub. Xóa dữ liệu trình duyệt hoặc đổi thiết bị có thể làm mất
-            chúng. Bản JSON chứa code cá nhân: hãy cất ở nơi bạn quản lý.
+            chúng. Bản JSON chứa code cá nhân: hãy cất ở nơi bạn quản lý. Mục dữ
+            liệu lỗi và kho bản gốc cần xuất riêng trong Phục hồi dữ liệu; không
+            nằm trong JSON.
           </p>
           <button
             className="run-button"
-            onClick={() => {
-              const url = URL.createObjectURL(
-                new Blob([JSON.stringify(makeBackup(), null, 2)], {
-                  type: "application/json",
-                }),
-              );
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `codevision-backup-${new Date().toISOString().slice(0, 10)}.json`;
-              a.click();
-              URL.revokeObjectURL(url);
+            onClick={async () => {
+              try {
+                const text = JSON.stringify(await exportWorkspace(), null, 2);
+                if (new Blob([text]).size > 32_000_000)
+                  throw Error(
+                    "Bản sao lưu vượt 32 MB; hãy xuất bớt phiên bản riêng.",
+                  );
+                downloadText(
+                  `codevision-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                  text,
+                );
+                writeLocal("cv-last-backup", new Date().toISOString());
+                window.dispatchEvent(new Event("cv-backup"));
+              } catch (e) {
+                setMessage(
+                  e instanceof Error ? e.message : "Không thể xuất dữ liệu.",
+                );
+              }
             }}
           >
             Xuất toàn bộ dữ liệu .json
@@ -442,9 +517,9 @@ export function Toolbox({
                 const file = e.target.files?.[0];
                 if (!file) return;
                 try {
-                  if (file.size > 8_000_000)
-                    throw Error("Tệp vượt giới hạn 8 MB.");
-                  restoreBackup(JSON.parse(await file.text()));
+                  if (file.size > 32_000_000)
+                    throw Error("Tệp vượt giới hạn 32 MB.");
+                  await importWorkspace(JSON.parse(await file.text()));
                   window.location.reload();
                 } catch (err) {
                   setMessage(
@@ -460,6 +535,7 @@ export function Toolbox({
             và nạp lại trang. Tiến độ, bộ test và bản nháp trong tệp sẽ được áp
             dụng sau khi kiểm tra định dạng.
           </p>
+          <HistoryPanel onLoad={onLoad} />
           <h3>Website có tồn tại lâu dài không?</h3>
           <p>
             Có thể duy trì nhiều năm với tài khoản/repository công khai và
@@ -480,6 +556,21 @@ export function Toolbox({
       )}
     </div>
   );
+}
+function caseAdvice(error: string) {
+  if (/phạm vi|chỉ số/i.test(error))
+    return "Kiểm tra điều kiện i < size(), mảng rỗng và chỉ số l/r trước khi truy cập.";
+  if (/Thiếu dữ liệu|Input/i.test(error))
+    return "Đọc đúng định dạng đề; phân biệt cin >> với getline và ký tự xuống dòng còn lại.";
+  if (/Tràn số/i.test(error))
+    return "Kiểm tra miền giá trị; dùng long long cho tổng hoặc tích lớn và chuyển kiểu trước phép nhân.";
+  if (/giới hạn|vô hạn/i.test(error))
+    return "Kiểm tra biến cập nhật và điều kiện dừng. Dùng input nhỏ để quan sát trước khi tăng kích thước.";
+  if (/rỗng|empty/i.test(error))
+    return "Kiểm tra empty() trước top/front/back/pop và trước giải tham chiếu iterator.";
+  if (/iterator|tham chiếu/i.test(error))
+    return "Thay đổi container có thể làm iterator/tham chiếu cũ mất hiệu lực; lấy lại sau thao tác.";
+  return "Mở trực quan ca này để tìm bước lỗi; đối chiếu đề, input và vị trí báo lỗi trước khi sửa.";
 }
 function Comparison({
   onLoad,
@@ -513,13 +604,13 @@ function Comparison({
     const words = data.trim().split(/\s+/).filter(Boolean),
       numbers = words.map(Number);
     if (
-      numbers.length > 10 ||
+      numbers.length > 16 ||
       words.some((w) => !/^[-+]?\d+$/.test(w)) ||
       numbers.some(
         (n) => !Number.isInteger(n) || n < -2147483648 || n > 2147483647,
       )
     ) {
-      setError("Nhập tối đa 10 số nguyên int, cách nhau bởi khoảng trắng.");
+      setError("Nhập tối đa 16 số nguyên int, cách nhau bởi khoảng trắng.");
       return;
     }
     setBusy(true);

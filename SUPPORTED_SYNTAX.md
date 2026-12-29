@@ -4,22 +4,30 @@ CodeVision là **interpreter cho tập con giáo dục**, không phải implemen
 
 ## Ngôn ngữ
 
-| Nhóm        | Phạm vi                                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Điểm vào    | `int main()` không tham số; main mặc định return 0                                                                                    |
-| Kiểu        | `int` 32 bit; `long long` có dấu và `size_t` không dấu 64 bit; `double`, `float`, `bool`, `char` ASCII, `string`                      |
-| Khai báo    | `int a=1,b=2;`, `const int n=5;`, `auto x=expr;`, `int& ref=x;`, `const int& ref=expr;`; khởi tạo scalar bằng `=value` hoặc `(value)` |
-| Toán tử     | `+ - * / %`, so sánh, logic AND/OR/NOT, `= += -= *= /= %=`, prefix/postfix `++ --`, ngoặc; dấu phẩy trong phần cập nhật for           |
-| Luồng       | `if/else`, `for`, `while`, `break`, `continue`, khối/scope; `for(int x : v)`, `for(auto& x : v)`, `for(const auto& x : v)`            |
-| Hàm         | Trước/sau main, return/void/đệ quy, scalar/container truyền theo giá trị hoặc tham chiếu/const tham chiếu; tối đa 16 tham số          |
-| Mảng thô    | Một chiều, 1–256 phần tử; `int a[4]={1,2};`, `int a[]={3,1};`; chỉ số, range-for, `begin(a)`, `end(a)`, `a+n` cho khoảng thuật toán   |
-| Iterator    | `auto it=v.begin();`, `++it`, `--it`, `it+n`, `it-n`, `it1-it2`, so sánh, `*it` đọc/ghi; end không được giải tham chiếu               |
-| Chuyển kiểu | Functional cast: `int(v.size())`, `long long(x)`; chưa có C-style/static_cast                                                         |
-| I/O         | `cin >> x >> v[i];`, `cout << expr << endl;`; stdin điền trước khi chạy, string đọc một từ                                            |
-| Literal     | Thập phân, suffix `LL`/`ULL`; `INT_MIN`, `INT_MAX`, `LLONG_MIN`, `LLONG_MAX`; string/char với escape cơ bản                           |
-| Namespace   | `using namespace std;` hoặc các tên `std::` trong tập được hỗ trợ; không có namespace tổng quát                                       |
+| Nhóm        | Phạm vi                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Điểm vào    | `int main()` không tham số; main mặc định return 0                                                                                     |
+| Kiểu        | `int` 32 bit; `long long` có dấu và `size_t` không dấu 64 bit; `double`, `float`, `bool`, `char` ASCII, `string`                       |
+| Khai báo    | `int a=1,b=2;`, `const int n=5;`, `auto x=expr;`, `int& ref=x;`, `const int& ref=expr;`; khởi tạo scalar bằng `=value` hoặc `(value)`  |
+| Toán tử     | `+ - * / %`, so sánh, logic AND/OR/NOT, `= += -= *= /= %=`, prefix/postfix `++ --`, `?:`, `&                                           | ^ ~ << >>` và các gán bit, ngoặc; dấu phẩy trong phần cập nhật for |
+| Luồng       | `if/else`, `for`, `while`, `break`, `continue`, khối/scope; `for(int x : v)`, `for(auto& x : v)`, `for(const auto& x : v)`             |
+| Hàm         | Trước/sau main, return/void/đệ quy, scalar/container truyền theo giá trị hoặc tham chiếu/const tham chiếu; tối đa 16 tham số           |
+| Mảng thô    | Một chiều, 1–256 phần tử; `int a[4]={1,2};`, `int a[]={3,1};`; chỉ số, range-for, `begin(a)`, `end(a)`, `a+n` cho khoảng thuật toán    |
+| Iterator    | `auto it=v.begin();`, `++it`, `--it`, `it+n`, `it-n`, `it1-it2`, so sánh, `*it` đọc/ghi; end không được giải tham chiếu                |
+| Chuyển kiểu | Functional cast: `int(v.size())`, `long long(x)`; chưa có C-style/static_cast                                                          |
+| I/O         | `cin >> x >> v[i];`, `cout << expr << endl;`; stdin điền trước khi chạy, string đọc một từ với >>; `getline(cin,s[,char])` đọc cả dòng |
+| Literal     | Thập phân, suffix `LL`/`ULL`; `INT_MIN`, `INT_MAX`, `LLONG_MIN`, `LLONG_MAX`; string/char với escape cơ bản                            |
+| Namespace   | `using namespace std;` hoặc các tên `std::` trong tập được hỗ trợ; không có namespace tổng quát                                        |
 
 `long long` dùng BigInt nội bộ để giữ chính xác cả ngoài ±2^53; snapshot lưu chuỗi thập phân và UI hiển thị theo kiểu số. Tràn int/long long bị báo lỗi; `size_t` wrap theo 64 bit không dấu. So sánh số âm với `v.size()` áp dụng chuyển kiểu unsigned; tránh viết `int i = v.size()-1` với vector rỗng. Không suy rộng mô hình này sang mọi ABI/compiler. Dùng `LLONG_MIN` cho giá trị âm nhỏ nhất thay vì literal dương vượt miền trước khi áp dấu trừ.
+
+## Bí danh, điều kiện và bit
+
+`using ll = long long;`, `typedef vector<int> Numbers;` ở toàn cục hoặc trong khối; scope bí danh không rò ra ngoài khối. Chưa có alias template hoặc cú pháp using để import một tên từ namespace.
+
+`condition ? yes : no` chỉ đánh giá nhánh được chọn; lấy kiểu số chung trước khi tính, ví dụ `(true ? 1 : 2.5) / 2` là 0.5. Đây là biểu thức giá trị, chưa cho dùng kết quả làm lvalue/tham chiếu, iterator hoặc void. Một số biểu thức iterator phức tạp ở nhánh chưa suy ra được kiểu và báo giới hạn hỗ trợ.
+
+Toán tử bit dùng số nguyên, bool/char được promote; int 32 bit, long long/size_t 64 bit. Dịch bit lấy kiểu của toán hạng trái sau promotion, số bit dịch phải trong [0,width). Dịch trái số âm hoặc vượt miền unsigned tương ứng bị từ chối. size_t wrap, dịch phải số có dấu âm dùng arithmetic shift theo mô hình máy thông dụng; trong C++17 đây là implementation-defined. Literal hex/binary chưa được hỗ trợ. Khi xuất phép dịch bit, dùng ngoặc như `cout << (1LL << 40);` để phân biệt với toán tử stream.
 
 ## Header
 
@@ -95,13 +103,13 @@ lower/upper_bound và binary_search yêu cầu dữ liệu sắp tăng trước.
 
 ## string
 
-Nối string/string hoặc string/char, so sánh, nhập/xuất; `s[i]`, `at`, `front`, `back`, `size`, `length`, `empty`, `begin/end`, `clear`, `push_back`, `pop_back`, `substr(pos[,count])`. Indexing/size/iterator/thuật toán hiện giới hạn ASCII, không giả định số ký tự JavaScript tương đương byte UTF-8. Chuỗi Unicode vẫn có thể nhập/xuất và nối. Chưa có getline, find method, c_str hoặc format iostream tùy biến.
+Nối string/string hoặc string/char, so sánh, nhập/xuất; `s[i]`, `at`, `front`, `back`, `size`, `length`, `empty`, `begin/end`, `clear`, `push_back`, `pop_back`, `substr(pos[,count])`. Indexing/size/iterator/thuật toán hiện giới hạn ASCII, không giả định số ký tự JavaScript tương đương byte UTF-8. Chuỗi Unicode vẫn có thể nhập/xuất và nối. Có `getline(cin,s)` và `getline(cin,s,delimiter)` cho char ASCII. Input giữ con trỏ ký tự: `cin >>` bỏ whitespace đầu và để lại xuống dòng; `getline` không bỏ whitespace, đọc bỏ delimiter và trả trạng thái stream dùng trực tiếp hoặc trong điều kiện. Dòng rỗng có delimiter vẫn thành công; EOF không đọc được ký tự thì false và xóa chuỗi đích. CRLF được chuẩn hóa thành LF. Chưa có cin.ignore/cin.fail, thao tác stream tổng quát, find method, c_str hoặc format iostream tùy biến.
 
 ## Lỗi, giới hạn và khác biệt
 
 Editor phân tích AST trong Worker riêng, không chạy code để kiểm tra: báo cú pháp đầu tiên, scope/tên biến-hàm, số đối số, API không tồn tại, const và một số lỗi kiểu/tham chiếu. Đây chưa phải clangd; khởi tạo, mọi phép chuyển kiểu, lifetime và lỗi phụ thuộc dữ liệu chưa được kiểm tra tĩnh toàn bộ. Runtime vẫn kiểm tra uninitialized, tràn số, chia 0, phạm vi chỉ số, container rỗng và iterator mất hiệu lực.
 
-Chưa hỗ trợ unordered_map/deque, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, typedef, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, ternary, bitwise, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
+Chưa hỗ trợ unordered_map/deque, struct/class, template tùy ý, pointer tổng quát/new/delete, truyền mảng thô vào hàm, mảng hai chiều, trả tham chiếu, unsigned int/long/short độc lập, overload/prototype, tham số mặc định, macro, exception, do/while, switch, literal hex/exponent hoặc char Unicode. Dùng vector để truyền dãy số vào hàm.
 
 - 30.000 ký tự nguồn, parser depth 100, 2.500 bước, 50.000 operations, 2,5 giây runtime, watchdog Worker 6 giây, 40 call frames, 256 phần tử/container, 2.000 cell dữ liệu, trace 12 MB, output 10k và string 2.048 ký tự.
 - int division cắt về 0, modulo theo dấu toán hạng trái; logic short circuit. float dùng Math.fround, double dùng Number; cout mô phỏng precision 6, chưa có fixed/setprecision/boolalpha/locale đầy đủ.
