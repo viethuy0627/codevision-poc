@@ -318,7 +318,7 @@ export function analyzeSource(source: string): SourceDiagnostic[] {
           report(
             e,
             `${target.type} chưa hỗ trợ .${e.name}().`,
-            "warning",
+            "error",
             e.name,
           );
           return;

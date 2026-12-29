@@ -134,6 +134,8 @@ test("const được báo đỏ trước khi chạy và long long giữ nguyên 
   page,
 }) => {
   await page.goto("./");
+  await enter(page, "int main(){vector<int> v;v.push_bak(3);return 0;}");
+  await expect(page.locator(".cm-lintRange-error")).toHaveText("push_bak");
   await enter(
     page,
     "int main(){const vector<int> v={1};v.push_back(2);return 0;}",

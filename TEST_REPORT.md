@@ -2,8 +2,8 @@
 
 ## Cập nhật DSA / STL
 
-- **178/178** unit/integration pass local; compiler integration chạy g++ C++17 thật, stdout của **22 bài mẫu + 28 trường hợp STL** khớp interpreter. Các trường hợp bổ sung bao gồm vector copy/reference, thay đổi kích thước, sort/bounds/unique/remove, iterator, raw array, adapter, string ASCII và số nguyên 64 bit ngoài miền chính xác của Number.
-- **26/26** E2E pass trên production preview: 13 desktop + 13 mobile Chromium. Ca mới kiểm tra vector tăng/giảm và rollback snapshot/capacity, stack/queue/max heap từ dữ liệu thật, đổi cấu trúc đang xem, tra cứu STL trên mobile, sao lưu bản nháp khi đổi bài, const squiggles trước khi chạy và hiển thị long long không mất chữ số.
+- **179/179** unit/integration pass local; compiler integration chạy g++ C++17 thật, stdout của **22 bài mẫu + 28 trường hợp STL** khớp interpreter. Các trường hợp bổ sung bao gồm vector copy/reference, thay đổi kích thước, sort/bounds/unique/remove, iterator, raw array, adapter, string ASCII và số nguyên 64 bit ngoài miền chính xác của Number.
+- **26/26** E2E pass trên production preview: 13 desktop + 13 mobile Chromium. Ca mới kiểm tra vector tăng/giảm và rollback snapshot/capacity, stack/queue/max heap từ dữ liệu thật, đổi cấu trúc đang xem, tra cứu STL trên mobile, sao lưu bản nháp khi đổi bài, lỗi tên phương thức STL/const được gạch đỏ trước khi chạy và hiển thị long long không mất chữ số.
 - Runtime guards: container rỗng, vượt 256 phần tử kể cả initializer list, chỉ số sai, const, iterator khác container hoặc mất hiệu lực, range-for bị thay đổi cấu trúc, overflow và vector<bool> reference không được hỗ trợ. Bài mới không có diagnostics giả.
 - Lint, type-check/build production pass; dependency audit **0 vulnerabilities**. Không thêm dependency NPM; C++ STL subset được thực thi trong AST runtime, không nhúng compiler/native bridge.
 - Đã xem screenshot desktop/mobile và sửa đường vào tra cứu bị ẩn trên mobile, bổ sung bộ chọn cấu trúc khi có nhiều container. Màn hình không tràn ngang. Cây heap giới hạn 31 nút đầu và công khai giới hạn; bảng Biến chứa tất cả phần tử.

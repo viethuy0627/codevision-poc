@@ -10,6 +10,14 @@ const run = (body: string, input = "") =>
   );
 
 describe("DSA execution and static checks", () => {
+  it("unknown STL method is red at the method token before execution", () => {
+    const code = "int main(){vector<int> v;v.push_bak(3);return 0;}";
+    const issue = analyzeSource(code).find((d) =>
+      d.message.includes("push_bak"),
+    );
+    expect(issue?.severity).toBe("error");
+    expect(code.slice(issue!.from, issue!.to)).toBe("push_bak");
+  });
   for (const [name, code, input] of differentialCases)
     it(name, () => {
       const result = run(code, input);
